@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/navHome"
+        android:icon="@drawable/ic_nav_home"
+        android:title="Home" />
+    <item
+        android:id="@+id/navApps"
+        android:icon="@drawable/ic_nav_apps"
+        android:title="Apps" />
+    <item
+        android:id="@+id/navTrain"
+        android:icon="@drawable/ic_nav_train"
+        android:title="Train" />
+    <item
+        android:id="@+id/navSettings"
+        android:icon="@drawable/ic_nav_settings"
+        android:title="Settings" />
+    <item
+        android:id="@+id/navUpdates"
+        android:icon="@drawable/ic_nav_updates"
+        android:title="Updates" />
+</menu>

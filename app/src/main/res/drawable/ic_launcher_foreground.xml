@@ -1,39 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- White chevrons, scaled into the adaptive-icon safe zone (viewport 512) -->
+<!-- White chevrons, shrunk and centered inside the adaptive-icon safe circle -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="512"
     android:viewportHeight="512">
     <path
-        android:pathData="M112.71,161.66 L201.71,256 L112.71,350.34"
+        android:pathData="M149.74,186.04 L215.74,256 L149.74,325.96"
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="24.92"
+        android:strokeWidth="18.48"
         android:strokeAlpha="0.25"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M192.81,161.66 L281.81,256 L192.81,350.34"
+        android:pathData="M209.14,186.04 L275.14,256 L209.14,325.96"
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="24.92"
+        android:strokeWidth="18.48"
         android:strokeAlpha="0.55"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M272.91,161.66 L361.91,256 L272.91,350.34"
+        android:pathData="M268.54,186.04 L334.54,256 L268.54,325.96"
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="24.92"
+        android:strokeWidth="18.48"
         android:strokeAlpha="1"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M399.29,161.66 L399.29,350.34"
+        android:pathData="M362.26,186.04 L362.26,325.96"
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="24.92"
+        android:strokeWidth="18.48"
         android:strokeAlpha="1"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />

@@ -10,10 +10,13 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
@@ -43,7 +46,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (built) { ensureAuth(); refresh() }
+        if (built) { ensureAuth(); refresh(); populatePermissions(); populateTrain() }
     }
 
     private fun ensureAuth() {
@@ -101,6 +104,15 @@ class MainActivity : Activity() {
             delayValue.text = "$d ms"
         }
 
+        updateGreeting()
+        val userIdInput = findViewById<EditText>(R.id.userIdInput)
+        userIdInput.setText(Prefs.userId(this))
+        findViewById<MaterialButton>(R.id.btnSaveUserId).setOnClickListener {
+            Prefs.setUserId(this, userIdInput.text.toString())
+            updateGreeting()
+            Toast.makeText(this, "User ID saved", Toast.LENGTH_SHORT).show()
+        }
+
         findViewById<MaterialButton>(R.id.btnAccessibility).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
@@ -124,9 +136,17 @@ class MainActivity : Activity() {
 
         findViewById<MaterialButton>(R.id.btnAddApp).setOnClickListener { showAddAppDialog() }
 
+        findViewById<BottomNavigationView>(R.id.bottomNav).setOnNavigationItemSelectedListener { item ->
+            showPage(item.itemId)
+            true
+        }
+        showPage(R.id.navHome)
+
         refresh()
         populateSecurity()
         populateApps()
+        populateTrain()
+        populatePermissions()
     }
 
     private fun populateSecurity() {
@@ -253,6 +273,51 @@ class MainActivity : Activity() {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) { pkg.substringAfterLast('.') }
 
+    private fun updateGreeting() {
+        val id = Prefs.userId(this)
+        findViewById<TextView>(R.id.greeting).text =
+            if (id.isBlank()) "Welcome back" else "Welcome back, $id"
+    }
+
+    private fun showPage(navId: Int) {
+        val pages = mapOf(
+            R.id.navHome to R.id.pageHome,
+            R.id.navApps to R.id.pageApps,
+            R.id.navTrain to R.id.pageTrain,
+            R.id.navSettings to R.id.pageSettings,
+            R.id.navUpdates to R.id.pageUpdates
+        )
+        for (p in pages.values) findViewById<View>(p).visibility = View.GONE
+        pages[navId]?.let { findViewById<View>(it).visibility = View.VISIBLE }
+        findViewById<View>(R.id.contentScroll).scrollTo(0, 0)
+        when (navId) {
+            R.id.navTrain -> populateTrain()
+            R.id.navSettings -> populatePermissions()
+        }
+    }
+
+    private fun populateTrain() {
+        findViewById<TextView>(R.id.trainSamples).text = Prefs.eventCount(this).toString()
+        val labeled = Prefs.labeledCount(this)
+        findViewById<TextView>(R.id.trainAccuracy).text =
+            if (labeled == 0) "—" else "${(Prefs.getSuccessRate(this) * 100).toInt()}%"
+    }
+
+    private fun populatePermissions() {
+        val on = isAccessibilityEnabled()
+        val v = findViewById<TextView>(R.id.accessStatus)
+        v.text = if (on) "On" else "Off"
+        v.setTextColor(Color.parseColor(if (on) "#B9CABE" else "#E0A458"))
+    }
+
+    private fun isAccessibilityEnabled(): Boolean {
+        val expected = "$packageName/${SkipService::class.java.name}"
+        val enabled = Settings.Secure.getString(
+            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabled.split(':').any { it.equals(expected, true) }
+    }
+
     private fun refresh() {
         if (::count.isInitialized) count.text = Prefs.count(this).toString()
         updateCharts()
@@ -306,10 +371,10 @@ class MainActivity : Activity() {
             .setMessage("${event.pkg?.let { appLabel(it) } ?: "YouTube"}\n${dateFormat.format(Date(event.timestamp))}\nID: ${event.viewId ?: "text"}\nText: ${event.text ?: "—"}")
             .setItems(options) { _, choice ->
                 when (choice) {
-                    0 -> { Prefs.labelEvent(this, index, 1); Prefs.learnFromFeedback(this); refresh() }
-                    1 -> { Prefs.labelEvent(this, index, 0); Prefs.learnFromFeedback(this); refresh() }
+                    0 -> { Prefs.labelEvent(this, index, 1); Prefs.learnFromFeedback(this); refresh(); populateTrain() }
+                    1 -> { Prefs.labelEvent(this, index, 0); Prefs.learnFromFeedback(this); refresh(); populateTrain() }
                     2 -> {
-                        Prefs.labelEvent(this, index, 2); Prefs.learnFromFeedback(this); refresh()
+                        Prefs.labelEvent(this, index, 2); Prefs.learnFromFeedback(this); refresh(); populateTrain()
                         Toast.makeText(this, "Learned from missed skip", Toast.LENGTH_SHORT).show()
                     }
                 }

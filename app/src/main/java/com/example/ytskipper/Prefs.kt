@@ -22,6 +22,8 @@ object Prefs {
     fun count(c: Context) = sp(c).getInt("count", 0).coerceAtLeast(0)
     fun lock(c: Context) = sp(c).getBoolean("lock", true)
     fun setLock(c: Context, v: Boolean) = sp(c).edit().putBoolean("lock", v).apply()
+    fun userId(c: Context) = sp(c).getString("user_id", "") ?: ""
+    fun setUserId(c: Context, v: String) = sp(c).edit().putString("user_id", v.trim()).apply()
 
     // --- Supported apps (allowlist) ---
     fun apps(c: Context): Set<String> {
@@ -70,6 +72,10 @@ object Prefs {
     fun getRecentEvents(c: Context, limit: Int = 20): List<TrainEvent> {
         return getEvents(c).reversed().take(limit).toList()
     }
+
+    fun eventCount(c: Context): Int = getEvents(c).size
+
+    fun labeledCount(c: Context): Int = getEvents(c).count { it.userLabel != -1 }
 
     fun labelEvent(c: Context, index: Int, label: Int) {
         val events = getEvents(c)
