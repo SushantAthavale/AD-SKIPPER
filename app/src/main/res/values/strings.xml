@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">YouTube Skip Helper</string>
+    <string name="service_desc">Presses the "Skip" button in the apps you add (YouTube and other streaming apps) when it appears. It only reads the apps on your list and does nothing else.</string>
+    <string name="update_url" translatable="false">https://github.com/your-org/youtube-skip-helper/releases/latest</string>
+</resources>

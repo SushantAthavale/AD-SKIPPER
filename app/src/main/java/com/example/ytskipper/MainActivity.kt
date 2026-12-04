@@ -1,0 +1,320 @@
+package com.example.ytskipper
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.KeyguardManager
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.slider.Slider
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : Activity() {
+    private lateinit var count: TextView
+    private lateinit var hourlyChart: SkipChartView
+    private lateinit var dailyChart: SkipChartView
+    private lateinit var enabledSwitch: MaterialSwitch
+    private lateinit var lockSwitch: MaterialSwitch
+    private lateinit var delaySlider: Slider
+    private lateinit var delayValue: TextView
+    private var built = false
+    private var authAt = 0L
+    private var authInProgress = false
+    private val AUTH_WINDOW_MS = 60_000L
+    private val dateFormat = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        ensureAuth()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (built) { ensureAuth(); refresh() }
+    }
+
+    private fun ensureAuth() {
+        if (authInProgress) return
+        val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        val needs = Prefs.lock(this) && km.isDeviceSecure
+        val fresh = built && SystemClock.elapsedRealtime() - authAt < AUTH_WINDOW_MS
+        if (!needs || fresh) { if (!built) buildUi(); return }
+
+        @Suppress("DEPRECATION")
+        val i = km.createConfirmDeviceCredentialIntent("Unlock YouTube Skip Helper", "Confirm it's you to change settings")
+        if (i == null) { if (!built) buildUi(); return }
+        authInProgress = true
+        @Suppress("DEPRECATION")
+        startActivityForResult(i, 1)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(req, res, data)
+        authInProgress = false
+        if (req == 1) {
+            if (res == RESULT_OK) { authAt = SystemClock.elapsedRealtime(); if (!built) buildUi() }
+            else finish()
+        }
+    }
+
+    private fun buildUi() {
+        built = true
+        setContentView(R.layout.activity_main)
+
+        count = findViewById(R.id.count)
+        hourlyChart = findViewById(R.id.hourlyChart)
+        dailyChart = findViewById(R.id.dailyChart)
+        enabledSwitch = findViewById(R.id.enabledSwitch)
+        lockSwitch = findViewById(R.id.lockSwitch)
+        delaySlider = findViewById(R.id.delaySlider)
+        delayValue = findViewById(R.id.delayValue)
+
+        enabledSwitch.isChecked = Prefs.enabled(this)
+        enabledSwitch.setOnCheckedChangeListener { _, v -> Prefs.setEnabled(this, v) }
+
+        lockSwitch.isChecked = Prefs.lock(this)
+        lockSwitch.setOnCheckedChangeListener { _, v -> Prefs.setLock(this, v) }
+
+        val d = (Prefs.delay(this) / 50 * 50).coerceIn(0, 2000)
+        delaySlider.addOnChangeListener { _, value, fromUser ->
+            val ms = value.toInt()
+            delayValue.text = "$ms ms"
+            if (fromUser) Prefs.setDelay(this, ms)
+        }
+        delaySlider.post {
+            delaySlider.value = d.toFloat()
+            delayValue.text = "$d ms"
+        }
+
+        findViewById<MaterialButton>(R.id.btnAccessibility).setOnClickListener {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        findViewById<MaterialButton>(R.id.btnTrain).setOnClickListener { showTrainingDialog() }
+        findViewById<MaterialButton>(R.id.btnReset).setOnClickListener {
+            Prefs.resetCount(this); refresh()
+        }
+
+        val versionText = findViewById<TextView>(R.id.versionText)
+        versionText.text = try {
+            "v${packageManager.getPackageInfo(packageName, 0).versionName}"
+        } catch (e: Exception) { "v?" }
+
+        findViewById<MaterialButton>(R.id.btnUpdate).setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.update_url))))
+            } catch (e: Exception) {
+                Toast.makeText(this, "No app to open the download page", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        findViewById<MaterialButton>(R.id.btnAddApp).setOnClickListener { showAddAppDialog() }
+
+        refresh()
+        populateSecurity()
+        populateApps()
+    }
+
+    private fun populateSecurity() {
+        val rows = findViewById<LinearLayout>(R.id.securityRows)
+        val status = findViewById<TextView>(R.id.securityStatus)
+        rows.removeAllViews()
+
+        val checks = SecurityChecker.run(this)
+        val dp = resources.displayMetrics.density
+        val passColor = Color.parseColor("#B9CABE")
+        val failColor = Color.parseColor("#E0A458")
+
+        for (c in checks) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (7 * dp).toInt(), 0, (7 * dp).toInt())
+            }
+            val icon = TextView(this).apply {
+                text = if (c.passed) "✓" else "!"
+                setTextColor(if (c.passed) passColor else failColor)
+                textSize = 16f
+                gravity = Gravity.CENTER
+                width = (26 * dp).toInt()
+            }
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply {
+                text = c.label
+                setTextColor(Color.parseColor("#EBF1ED"))
+                textSize = 14f
+            })
+            col.addView(TextView(this).apply {
+                text = c.detail
+                setTextColor(Color.parseColor("#81938A"))
+                textSize = 11f
+            })
+            row.addView(icon)
+            row.addView(col)
+            rows.addView(row)
+        }
+
+        val passed = checks.count { it.passed }
+        val all = passed == checks.size
+        status.text = if (all) "All $passed active" else "$passed/${checks.size} active"
+        status.setTextColor(if (all) passColor else failColor)
+    }
+
+    private fun populateApps() {
+        val rows = findViewById<LinearLayout>(R.id.appsRows)
+        val countView = findViewById<TextView>(R.id.appsCount)
+        rows.removeAllViews()
+        val pm = packageManager
+        val apps = Prefs.apps(this).sorted()
+        val dp = resources.displayMetrics.density
+        countView.text = if (apps.size == 1) "1 app" else "${apps.size} apps"
+
+        for (pkg in apps) {
+            val label = try {
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            } catch (e: Exception) { pkg }
+
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (7 * dp).toInt(), 0, (7 * dp).toInt())
+            }
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply {
+                text = label
+                setTextColor(Color.parseColor("#EBF1ED"))
+                textSize = 14f
+            })
+            col.addView(TextView(this).apply {
+                text = pkg
+                setTextColor(Color.parseColor("#81938A"))
+                textSize = 10f
+            })
+            val remove = TextView(this).apply {
+                text = "✕"
+                setTextColor(Color.parseColor("#E0A458"))
+                textSize = 16f
+                gravity = Gravity.CENTER
+                width = (36 * dp).toInt()
+            }
+            remove.setOnClickListener {
+                Prefs.removeApp(this, pkg)
+                populateApps()
+            }
+            row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(remove)
+            rows.addView(row)
+        }
+    }
+
+    private fun showAddAppDialog() {
+        val pm = packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val enabled = Prefs.apps(this)
+        val candidates = pm.queryIntentActivities(intent, 0)
+            .mapNotNull { it.activityInfo?.applicationInfo }
+            .filter { it.packageName != packageName && it.packageName !in enabled }
+            .distinctBy { it.packageName }
+            .sortedBy { pm.getApplicationLabel(it).toString().lowercase() }
+
+        if (candidates.isEmpty()) {
+            Toast.makeText(this, "All installed apps are already added", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val labels = candidates.map { pm.getApplicationLabel(it).toString() }.toTypedArray()
+        val checked = BooleanArray(candidates.size)
+        AlertDialog.Builder(this)
+            .setTitle("Add apps")
+            .setMultiChoiceItems(labels, checked) { _, i, v -> checked[i] = v }
+            .setPositiveButton("Add") { _, _ ->
+                for (i in candidates.indices) if (checked[i]) Prefs.addApp(this, candidates[i].packageName)
+                populateApps()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun appLabel(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (e: Exception) { pkg.substringAfterLast('.') }
+
+    private fun refresh() {
+        if (::count.isInitialized) count.text = Prefs.count(this).toString()
+        updateCharts()
+    }
+
+    private fun updateCharts() {
+        val hourly = Prefs.getHourlyCounts(this, 24)
+        val hourlyLabels = Array(24) { i ->
+            val hour = (23 - i) % 24
+            if (hour % 6 == 0) "${hour}h" else ""
+        }
+        hourlyChart.setData(hourly, hourlyLabels, "Last 24 Hours")
+
+        val daily = Prefs.getDailyCounts(this, 7)
+        val dailyLabels = arrayOf("7d", "6d", "5d", "4d", "3d", "2d", "Today")
+        dailyChart.setData(daily, dailyLabels, "Last 7 Days")
+    }
+
+    private fun showTrainingDialog() {
+        val events = Prefs.getRecentEvents(this, 15)
+        if (events.isEmpty()) {
+            Toast.makeText(this, "No recent events to review", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val items = events.map { e ->
+            val labelStr = when (e.userLabel) {
+                1 -> "  ✓ correct"
+                0 -> "  ✗ wrong"
+                2 -> "  ⏭ missed"
+                else -> ""
+            }
+            val timeStr = dateFormat.format(Date(e.timestamp))
+            val idStr = e.viewId ?: "text-match"
+            val actionStr = if (e.wasClicked) "clicked" else "detected"
+            val app = e.pkg?.let { appLabel(it) } ?: "YouTube"
+            "$app · $timeStr · $actionStr\n$idStr${if (e.text != null) " \"${e.text}\"" else ""}$labelStr"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Review & train")
+            .setItems(items) { _, idx -> showLabelDialog(events[idx], idx) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showLabelDialog(event: Prefs.TrainEvent, index: Int) {
+        val options = arrayOf("✓ Correct skip", "✗ Wrong (false positive)", "⏭ Missed skip")
+        AlertDialog.Builder(this)
+            .setTitle("Label this action")
+            .setMessage("${event.pkg?.let { appLabel(it) } ?: "YouTube"}\n${dateFormat.format(Date(event.timestamp))}\nID: ${event.viewId ?: "text"}\nText: ${event.text ?: "—"}")
+            .setItems(options) { _, choice ->
+                when (choice) {
+                    0 -> { Prefs.labelEvent(this, index, 1); Prefs.learnFromFeedback(this); refresh() }
+                    1 -> { Prefs.labelEvent(this, index, 0); Prefs.learnFromFeedback(this); refresh() }
+                    2 -> {
+                        Prefs.labelEvent(this, index, 2); Prefs.learnFromFeedback(this); refresh()
+                        Toast.makeText(this, "Learned from missed skip", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+}
