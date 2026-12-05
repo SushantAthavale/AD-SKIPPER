@@ -66,6 +66,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
+            Prefs.setNotifAsked(this)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         }
         ensureAuth()
@@ -135,13 +136,6 @@ class MainActivity : Activity() {
         }
 
         updateGreeting()
-        val userIdInput = findViewById<EditText>(R.id.userIdInput)
-        userIdInput.setText(Prefs.userId(this))
-        findViewById<MaterialButton>(R.id.btnSaveUserId).setOnClickListener {
-            Prefs.setUserId(this, userIdInput.text.toString())
-            updateGreeting()
-            Toast.makeText(this, "Username saved", Toast.LENGTH_SHORT).show()
-        }
 
         findViewById<MaterialButton>(R.id.btnAccessibility).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -383,6 +377,27 @@ class MainActivity : Activity() {
         val all = passed == checks.size
         status.text = if (all) "All $passed active" else "$passed/${checks.size} active"
         status.setTextColor(if (all) passColor else failColor)
+
+        val notifyBtn = findViewById<View>(R.id.btnNotify)
+        val needsNotify = Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        notifyBtn.visibility = if (needsNotify) View.VISIBLE else View.GONE
+        notifyBtn.setOnClickListener {
+            if (Prefs.notifAsked(this)) {
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            } else {
+                Prefs.setNotifAsked(this)
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7) populateSecurity()
     }
 
     private fun populateApps() {

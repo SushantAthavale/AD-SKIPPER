@@ -59,6 +59,7 @@ object Milestones {
             .setContentText(text)
             .setAutoCancel(true)
             .setContentIntent(open)
+            .setVisibility(Notification.VISIBILITY_SECRET)
             .build()
         nm.notify(1000 + total, n)
     }

@@ -27,6 +27,8 @@ object Prefs {
     fun setOnboarded(c: Context, v: Boolean) = sp(c).edit().putBoolean("onboarded", v).apply()
     fun userId(c: Context) = sp(c).getString("user_id", "") ?: ""
     fun setUserId(c: Context, v: String) = sp(c).edit().putString("user_id", v.trim()).apply()
+    fun notifAsked(c: Context) = sp(c).getBoolean("notif_asked", false)
+    fun setNotifAsked(c: Context) = sp(c).edit().putBoolean("notif_asked", true).apply()
 
     // --- Supported apps (allowlist) ---
     fun apps(c: Context): Set<String> {

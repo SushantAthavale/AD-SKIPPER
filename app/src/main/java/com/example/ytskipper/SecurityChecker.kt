@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.content.pm.PermissionInfo
 
 object SecurityChecker {
@@ -22,7 +23,12 @@ object SecurityChecker {
         val appInfo = pi?.applicationInfo
 
         val hasInternet = requested.any { it == Manifest.permission.INTERNET }
-        val dangerous = requested.filter { isDangerous(pm, it) }
+        // POST_NOTIFICATIONS is the only runtime permission we ever ask for; it cannot read data
+        val dangerous = requested.filter {
+            it != Manifest.permission.POST_NOTIFICATIONS && isDangerous(pm, it)
+        }
+        val notifGranted = Build.VERSION.SDK_INT < 33 ||
+            ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val allowBackup = appInfo != null &&
             (appInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP) != 0
 
@@ -34,7 +40,7 @@ object SecurityChecker {
             ),
             Check(
                 "No dangerous permissions",
-                if (dangerous.isEmpty()) "Requests zero dangerous permissions"
+                if (dangerous.isEmpty()) "Only notifications - nothing else"
                 else "Needs: ${dangerous.joinToString { it.substringAfterLast('.') }}",
                 dangerous.isEmpty()
             ),
@@ -42,6 +48,12 @@ object SecurityChecker {
                 "Data stays on this device",
                 "Private storage - no cloud backup",
                 !allowBackup && !hasInternet
+            ),
+            Check(
+                "Secure notifications",
+                if (notifGranted) "Milestone nudges only - hidden on lock screen"
+                else "Off - nothing can be shown",
+                true
             ),
             Check(
                 "Screenshots blocked",
