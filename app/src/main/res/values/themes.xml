@@ -6,6 +6,8 @@
         <item name="colorPrimaryContainer">@color/siberian_green</item>
         <item name="colorOnPrimaryContainer">@color/glacial_tint</item>
         <item name="android:colorBackground">@color/bg</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorSurfaceVariant">@color/surface</item>
         <item name="colorOnSurface">@color/text_primary</item>
@@ -16,4 +18,19 @@
         <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
     </style>
+    <!-- Bottom nav: dark gray pill behind the selected (red) item -->
+    <style name="NavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/moss_dark</item>
+    </style>
+
+    <!-- Cinematic credit style: small, spaced, serif italic -->
+    <style name="Cinematic">
+        <item name="android:fontFamily">serif</item>
+        <item name="android:textStyle">italic</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textColor">@color/text_muted</item>
+    </style>
+
 </resources>

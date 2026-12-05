@@ -1,30 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Palette -->
-    <color name="glacial_tint">#EBF1ED</color>
-    <color name="tropical_cyclone">#B9CABE</color>
-    <color name="wethersfield_moss">#81938A</color>
-    <color name="moss_dark">#50605A</color>
-    <color name="siberian_green">#2D2E2B</color>
-    <color name="carbon_fiber">#121212</color>
+    <!-- Simple + clean + premium palette: WHITE + DARK BLACK (background) + GRAY + RED (graph + buttons) -->
+    <color name="glacial_tint">#F6F6F6</color>       <!-- Cascading White (app logo) -->
+    <color name="tropical_cyclone">#907783</color>   <!-- Magic Gem (app logo, unchanged) -->
+    <color name="wethersfield_moss">#9A9A9A</color>  <!-- Gray (muted text) -->
+    <color name="moss_dark">#2A2A2A</color>          <!-- Gray (outline/divider) -->
+    <color name="siberian_green">#2A2829</color>     <!-- derived container -->
+    <color name="carbon_fiber">#1D1C1D</color>       <!-- Warm Onyx (app logo, unchanged) -->
 
     <!-- Derived surfaces -->
-    <color name="near_black">#0E100F</color>
-    <color name="card">#1A1C1B</color>
+    <color name="near_black">#0A0A0A</color>         <!-- Dark black background -->
+    <color name="card">#1A1A1A</color>               <!-- Gray card surface -->
 
-    <!-- Hero (light gradient card) -->
-    <color name="hero_text">#121212</color>
-    <color name="hero_label">#51625A</color>
-    <color name="hero_sub">#3A4A42</color>
+    <!-- Hero -->
+    <color name="hero_text">#FFFFFF</color>
+    <color name="hero_label">@color/red</color>
+    <color name="hero_sub">#9A9A9A</color>
 
     <!-- Semantic -->
     <color name="bg">@color/near_black</color>
     <color name="surface">@color/card</color>
-    <color name="text_primary">@color/glacial_tint</color>
-    <color name="text_secondary">@color/tropical_cyclone</color>
+    <color name="text_primary">@color/white</color>
+    <color name="text_secondary">@color/wethersfield_moss</color>
     <color name="text_muted">@color/wethersfield_moss</color>
-    <color name="divider">@color/siberian_green</color>
-    <color name="accent">@color/tropical_cyclone</color>
-    <color name="on_accent">@color/carbon_fiber</color>
+    <color name="divider">@color/moss_dark</color>
+    <color name="accent">@color/red</color>
+    <color name="on_accent">@color/white</color>
     <color name="white">#FFFFFF</color>
+
+    <!-- Red (graph + buttons) -->
+    <color name="red">#FF3B30</color>
 </resources>

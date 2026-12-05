@@ -1,11 +1,13 @@
 package com.example.ytskipper
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import kotlin.jvm.JvmOverloads
 
 class SkipChartView @JvmOverloads constructor(
@@ -14,23 +16,23 @@ class SkipChartView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B9CABE") }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF3B30") }
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#2D2E2B")
+        color = Color.parseColor("#2A2A2A")
         strokeWidth = 1f
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#81938A")
+        color = Color.parseColor("#9A9A9A")
         textSize = 28f
         textAlign = Paint.Align.CENTER
     }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#81938A")
+        color = Color.parseColor("#9A9A9A")
         textSize = 24f
         textAlign = Paint.Align.CENTER
     }
     private val maxLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#B9CABE")
+        color = Color.parseColor("#FF3B30")
         textSize = 24f
         textAlign = Paint.Align.LEFT
     }
@@ -39,13 +41,26 @@ class SkipChartView @JvmOverloads constructor(
     private var labels: Array<String> = arrayOf()
     private var title = ""
     private var maxValue = 1
+    private var animProgress = 1f
+    private var animator: ValueAnimator? = null
 
     fun setData(data: IntArray, labels: Array<String>, title: String) {
         this.data = data
         this.labels = labels
         this.title = title
         maxValue = data.maxOrNull()?.coerceAtLeast(1) ?: 1
-        invalidate()
+
+        animator?.cancel()
+        animProgress = 0f
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 700
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                animProgress = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -72,10 +87,17 @@ class SkipChartView @JvmOverloads constructor(
             canvas.drawText(value.toString(), padding - 8, y + textPaint.textSize / 3, textPaint)
         }
 
-        // Draw bars
+        // Draw bars (staggered grow-from-baseline animation)
+        val n = data.size
+        val staggerUnit = if (n > 1) 0.5f / (n - 1) else 0f
+        val animScale = 1f + 0.5f  // allow stagger tail
         for (i in data.indices) {
             val x = padding + spacing * i + (spacing - barWidth) / 2
-            val barHeight = (data[i] / maxValue.toFloat()) * chartHeight
+            val factor = ((animProgress * animScale - i * staggerUnit) / 0.5f).coerceIn(0f, 1f)
+            // per-bar decelerate
+            val eased = 1f - (1f - factor) * (1f - factor)
+            val fullHeight = (data[i] / maxValue.toFloat()) * chartHeight
+            val barHeight = fullHeight * eased
             val y = topPadding + chartHeight - barHeight
             canvas.drawRect(x, y, x + barWidth, topPadding + chartHeight, barPaint)
 

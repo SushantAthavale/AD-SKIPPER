@@ -22,6 +22,8 @@ object Prefs {
     fun count(c: Context) = sp(c).getInt("count", 0).coerceAtLeast(0)
     fun lock(c: Context) = sp(c).getBoolean("lock", true)
     fun setLock(c: Context, v: Boolean) = sp(c).edit().putBoolean("lock", v).apply()
+    fun onboarded(c: Context) = sp(c).getBoolean("onboarded", false)
+    fun setOnboarded(c: Context, v: Boolean) = sp(c).edit().putBoolean("onboarded", v).apply()
     fun userId(c: Context) = sp(c).getString("user_id", "") ?: ""
     fun setUserId(c: Context, v: String) = sp(c).edit().putString("user_id", v.trim()).apply()
 
@@ -195,21 +197,9 @@ object Prefs {
         return hourly.reversedArray()
     }
 
-    fun getDailyCounts(c: Context, daysBack: Int = 7): IntArray {
-        val now = System.currentTimeMillis()
-        val daily = IntArray(daysBack) { 0 }
-        val ts = getTimestamps(c)
-        for (t in ts) {
-            val daysAgo = (now - t) / TimeUnit.DAYS.toMillis(1)
-            if (daysAgo < daysBack) daily[daysAgo.toInt()]++
-        }
-        return daily.reversedArray()
-    }
-
+    // Correct = label 1 (true positive); wrong (0) and missed (2) count against accuracy
     fun getSuccessRate(c: Context): Double {
-        val events = getEvents(c).filter { it.wasClicked }
-        if (events.isEmpty()) return 1.0
-        val labeled = events.filter { it.userLabel != -1 }
+        val labeled = getEvents(c).filter { it.userLabel != -1 }
         if (labeled.isEmpty()) return 1.0
         return labeled.count { it.userLabel == 1 }.toDouble() / labeled.size
     }

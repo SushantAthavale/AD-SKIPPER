@@ -40,7 +40,7 @@ object SecurityChecker {
             ),
             Check(
                 "Data stays on this device",
-                "Private storage · no cloud backup",
+                "Private storage - no cloud backup",
                 !allowBackup && !hasInternet
             ),
             Check(

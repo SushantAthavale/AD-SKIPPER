@@ -12,6 +12,8 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:fillViewport="true"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
         android:scrollbars="none">
 
         <LinearLayout
@@ -56,7 +58,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Skip Helper"
+                            android:text="AD SKIPPER"
                             android:textColor="@color/text_primary"
                             android:textSize="24sp"
                             android:textStyle="bold"
@@ -64,16 +66,16 @@
                     </LinearLayout>
 
                     <ImageView
+                        android:id="@+id/logoBadge"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
-                        android:background="@drawable/bg_logo"
-                        android:padding="13dp"
-                        android:src="@drawable/ic_skip_glyph"
+                        android:src="@drawable/ic_logo_chevrons"
                         android:contentDescription="@string/app_name" />
                 </LinearLayout>
 
                 <!-- Hero card -->
                 <LinearLayout
+                    android:id="@+id/heroCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
@@ -103,7 +105,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="this week · private by design"
+                        android:text="this week - private by design"
                         android:textColor="@color/hero_sub"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -136,7 +138,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Skips over the last 24 hours and 7 days"
+                            android:text="Skips over the last 24 hours"
                             android:textColor="@color/text_muted"
                             android:textSize="12sp" />
 
@@ -146,11 +148,36 @@
                             android:layout_height="140dp"
                             android:layout_marginTop="14dp" />
 
-                        <com.example.ytskipper.SkipChartView
-                            android:id="@+id/dailyChart"
+                        <View
                             android:layout_width="match_parent"
-                            android:layout_height="140dp"
-                            android:layout_marginTop="10dp" />
+                            android:layout_height="1dp"
+                            android:layout_marginTop="14dp"
+                            android:background="@color/divider" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Agent accuracy"
+                                android:textColor="@color/text_muted"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/homeAccuracy"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="-"
+                                android:textColor="@color/accent"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -160,7 +187,7 @@
                     android:layout_marginTop="20dp"
                     android:gravity="center"
                     android:lineSpacingExtra="3dp"
-                    android:text="No internet permission · only apps you choose\nNothing stored but your settings"
+                    android:text="No internet permission - only apps you choose\nNothing stored but your settings"
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -225,6 +252,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
+                            android:animateLayoutChanges="true"
                             android:layout_marginTop="12dp" />
 
                         <com.google.android.material.button.MaterialButton
@@ -234,10 +262,10 @@
                             android:layout_height="48dp"
                             android:layout_marginTop="12dp"
                             android:text="+ Add app"
-                            android:textColor="@color/text_primary"
+                            android:textColor="@color/accent"
                             android:textSize="14sp"
                             app:cornerRadius="24dp"
-                            app:strokeColor="@color/moss_dark" />
+                            app:strokeColor="@color/accent" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -267,7 +295,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Train Agent"
+                            android:text="Improve accuracy"
                             android:textColor="@color/text_primary"
                             android:textSize="16sp"
                             android:textStyle="bold" />
@@ -304,7 +332,7 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
-                                    android:text="—"
+                                    android:text="-"
                                     android:textColor="@color/text_primary"
                                     android:textSize="22sp"
                                     android:textStyle="bold" />
@@ -341,11 +369,22 @@
                             android:layout_width="match_parent"
                             android:layout_height="52dp"
                             android:layout_marginTop="18dp"
-                            android:text="Review &amp; Train"
-                            android:textColor="@color/text_primary"
+                            android:text="Review skips"
+                            android:textColor="@color/accent"
                             android:textSize="15sp"
                             app:cornerRadius="26dp"
-                            app:strokeColor="@color/moss_dark" />
+                            app:strokeColor="@color/accent" />
+
+                        <TextView
+                            android:id="@+id/trainEmpty"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:text="No skips recorded yet.\nBrowse YouTube — every ad skip shows up here so you can review and label it. Labels make the skipper faster and more accurate."
+                            android:textColor="@color/text_muted"
+                            android:textSize="12sp"
+                            android:lineSpacingExtra="4dp"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -356,9 +395,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:visibility="gone">
-
-                <!-- User ID -->
+                android:visibility="gone"><!-- User ID -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -385,7 +422,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Shown on your home screen · stays on this device"
+                            android:text="Shown on your home screen - stays on this device"
                             android:textColor="@color/text_muted"
                             android:textSize="12sp" />
 
@@ -409,10 +446,10 @@
                             android:layout_height="48dp"
                             android:layout_marginTop="12dp"
                             android:text="Save ID"
-                            android:textColor="@color/text_primary"
+                            android:textColor="@color/accent"
                             android:textSize="14sp"
                             app:cornerRadius="24dp"
-                            app:strokeColor="@color/moss_dark" />
+                            app:strokeColor="@color/accent" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -636,7 +673,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="No internet · no dangerous permissions"
+                            android:text="No internet - no dangerous permissions"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -677,7 +714,7 @@
                                 android:id="@+id/securityStatus"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Verifying…"
+                                android:text="Verifying..."
                                 android:textColor="@color/accent"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
@@ -708,7 +745,7 @@
                     android:layout_height="48dp"
                     android:layout_marginTop="12dp"
                     android:text="Reset counter"
-                    android:textColor="@color/text_muted"
+                    android:textColor="@color/accent"
                     android:textSize="15sp"
                     app:cornerRadius="28dp" />
             </LinearLayout>
@@ -754,7 +791,7 @@
                                 android:id="@+id/versionText"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="v—"
+                                android:text="v-"
                                 android:textColor="@color/accent"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
@@ -775,10 +812,18 @@
                             android:layout_height="48dp"
                             android:layout_marginTop="12dp"
                             android:text="Get latest version"
-                            android:textColor="@color/text_primary"
+                            android:textColor="@color/accent"
                             android:textSize="14sp"
                             app:cornerRadius="24dp"
-                            app:strokeColor="@color/moss_dark" />
+                            app:strokeColor="@color/accent" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:layout_gravity="center"
+                            android:text="Build By - SUSHANT ATHAVALE"
+                            android:textAppearance="@style/Cinematic" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -786,13 +831,19 @@
         </LinearLayout>
     </ScrollView>
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/divider" />
+
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/surface"
+        android:background="@color/bg"
         app:menu="@menu/bottom_nav"
         app:labelVisibilityMode="labeled"
         app:itemIconTint="@color/nav_item"
-        app:itemTextColor="@color/nav_item" />
+        app:itemTextColor="@color/nav_item"
+        app:itemActiveIndicatorStyle="@style/NavIndicator" />
 </LinearLayout>

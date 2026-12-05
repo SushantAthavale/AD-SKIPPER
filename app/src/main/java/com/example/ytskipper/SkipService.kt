@@ -62,6 +62,9 @@ class SkipService : AccessibilityService() {
             val secondsLeft = parseCountdownSeconds(skipNode) ?: COUNTDOWN_MAX_SECONDS
             val targetWait = (secondsLeft * 1000L - 1000).coerceAtLeast(500)
             targetWait + (0..JITTER_MS).random().toLong()
+        } else if (isKnownSkip(skipNode, pkg)) {
+            // Trained target (base or learned id): react fast, no artificial jitter
+            userDelay / 4
         } else {
             userDelay + (0..JITTER_MS).random().toLong()
         }
@@ -82,7 +85,7 @@ class SkipService : AccessibilityService() {
                     )
                     log("Clicked skip ($pkg, countdown=$isCountdown)")
                 } else {
-                    // Detected but could not click — worth reviewing/training
+                    // Detected but could not click - worth reviewing/training
                     Prefs.recordEvent(this, viewId, text, contentDesc, isCountdown, false, pkg)
                 }
             } finally {
@@ -95,6 +98,11 @@ class SkipService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         while (recentClicks.isNotEmpty() && now - recentClicks.first() > 60_000) recentClicks.removeFirst()
         return recentClicks.size >= MAX_CLICKS_PER_MINUTE
+    }
+
+    private fun isKnownSkip(node: AccessibilityNodeInfo, pkg: String): Boolean {
+        val id = node.viewIdResourceName?.substringAfterLast("/") ?: return false
+        return id in baseSkipViewIds || id in Prefs.learnedFor(this, pkg)
     }
 
     private fun isCountdownButton(node: AccessibilityNodeInfo): Boolean {

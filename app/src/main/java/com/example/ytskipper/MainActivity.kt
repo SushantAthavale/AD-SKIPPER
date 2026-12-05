@@ -9,11 +9,17 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.webkit.WebView
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.google.android.material.bottomnavigation.BottomNavigationView
@@ -27,7 +33,6 @@ import java.util.Locale
 class MainActivity : Activity() {
     private lateinit var count: TextView
     private lateinit var hourlyChart: SkipChartView
-    private lateinit var dailyChart: SkipChartView
     private lateinit var enabledSwitch: MaterialSwitch
     private lateinit var lockSwitch: MaterialSwitch
     private lateinit var delaySlider: Slider
@@ -57,7 +62,7 @@ class MainActivity : Activity() {
         if (!needs || fresh) { if (!built) buildUi(); return }
 
         @Suppress("DEPRECATION")
-        val i = km.createConfirmDeviceCredentialIntent("Unlock YouTube Skip Helper", "Confirm it's you to change settings")
+        val i = km.createConfirmDeviceCredentialIntent("Unlock AD SKIPPER", "Confirm it's you to change settings")
         if (i == null) { if (!built) buildUi(); return }
         authInProgress = true
         @Suppress("DEPRECATION")
@@ -78,10 +83,11 @@ class MainActivity : Activity() {
     private fun buildUi() {
         built = true
         setContentView(R.layout.activity_main)
+        showSplash()
+
 
         count = findViewById(R.id.count)
         hourlyChart = findViewById(R.id.hourlyChart)
-        dailyChart = findViewById(R.id.dailyChart)
         enabledSwitch = findViewById(R.id.enabledSwitch)
         lockSwitch = findViewById(R.id.lockSwitch)
         delaySlider = findViewById(R.id.delaySlider)
@@ -147,6 +153,89 @@ class MainActivity : Activity() {
         populateApps()
         populateTrain()
         populatePermissions()
+
+        if (!Prefs.onboarded(this)) window.decorView.post { onboarding() }
+    }
+
+    // First-run guide: what it does -> permission -> pick apps
+    private fun onboarding() {
+        AlertDialog.Builder(this)
+            .setTitle("Welcome to AD SKIPPER")
+            .setMessage("Skips ads for you automatically.\n\nNo internet. No tracking. Everything stays on your phone.")
+            .setPositiveButton("Next") { _, _ -> onboardingPermission() }
+            .setNegativeButton("Skip") { _, _ -> Prefs.setOnboarded(this, true) }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun onboardingPermission() {
+        AlertDialog.Builder(this)
+            .setTitle("2 of 3 · Allow access")
+            .setMessage("AD SKIPPER needs Accessibility access to tap the Skip button for you. It only looks for skip buttons — your screen content never leaves the device.")
+            .setPositiveButton("Enable now") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                onboardingApps()
+            }
+            .setNegativeButton("Later") { _, _ -> onboardingApps() }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun onboardingApps() {
+        AlertDialog.Builder(this)
+            .setTitle("3 of 3 · Choose apps")
+            .setMessage("Pick where ads should be skipped. YouTube is already selected.")
+            .setPositiveButton("Choose apps") { _, _ ->
+                Prefs.setOnboarded(this, true)
+                findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.navApps
+            }
+            .setNegativeButton("Done") { _, _ -> Prefs.setOnboarded(this, true) }
+            .setCancelable(false)
+            .show()
+    }
+
+    // Launch splash: plays the AD SKIPPER logo animation once, then fades into the app
+    private fun showSplash() {
+        val splash = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        try {
+            val web = WebView(this).apply {
+                setBackgroundColor(Color.BLACK)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                overScrollMode = View.OVER_SCROLL_NEVER
+                isVerticalScrollBarEnabled = false
+                settings.javaScriptEnabled = false
+                loadUrl("file:///android_asset/splash.html")
+            }
+            splash.addView(web, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+        } catch (e: Exception) {
+            // No WebView provider on this device - show plain black instead of crashing
+        }
+
+        findViewById<ViewGroup>(android.R.id.content).addView(splash)
+
+        splash.postDelayed({
+            splash.animate().alpha(0f).setDuration(300)
+                .withEndAction { (splash.parent as? ViewGroup)?.removeView(splash) }
+        }, 4300)
+    }
+
+    private fun animateIn(pageId: Int) {
+        val page = findViewById<View>(pageId) as? ViewGroup ?: return
+        val dp = resources.displayMetrics.density
+        for (i in 0 until page.childCount) {
+            val child = page.getChildAt(i)
+            child.alpha = 0f
+            child.translationX = 90 * dp
+            child.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setStartDelay((i * 70).toLong())
+                .setDuration(500)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
     }
 
     private fun populateSecurity() {
@@ -156,8 +245,9 @@ class MainActivity : Activity() {
 
         val checks = SecurityChecker.run(this)
         val dp = resources.displayMetrics.density
-        val passColor = Color.parseColor("#B9CABE")
-        val failColor = Color.parseColor("#E0A458")
+        val passColor = Color.parseColor("#FFFFFF")
+        val failColor = Color.parseColor("#FF3B30")
+        val mutedColor = Color.parseColor("#9A9A9A")
 
         for (c in checks) {
             val row = LinearLayout(this).apply {
@@ -166,7 +256,7 @@ class MainActivity : Activity() {
                 setPadding(0, (7 * dp).toInt(), 0, (7 * dp).toInt())
             }
             val icon = TextView(this).apply {
-                text = if (c.passed) "✓" else "!"
+                text = if (c.passed) "Y" else "!"
                 setTextColor(if (c.passed) passColor else failColor)
                 textSize = 16f
                 gravity = Gravity.CENTER
@@ -175,12 +265,12 @@ class MainActivity : Activity() {
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(TextView(this).apply {
                 text = c.label
-                setTextColor(Color.parseColor("#EBF1ED"))
+                setTextColor(passColor)
                 textSize = 14f
             })
             col.addView(TextView(this).apply {
                 text = c.detail
-                setTextColor(Color.parseColor("#81938A"))
+                setTextColor(mutedColor)
                 textSize = 11f
             })
             row.addView(icon)
@@ -201,6 +291,10 @@ class MainActivity : Activity() {
         val pm = packageManager
         val apps = Prefs.apps(this).sorted()
         val dp = resources.displayMetrics.density
+        val textColor = Color.parseColor("#FFFFFF")
+        val mutedColor = Color.parseColor("#9A9A9A")
+        val outlineColor = Color.parseColor("#2A2A2A")
+        val failColor = Color.parseColor("#FF3B30")
         countView.text = if (apps.size == 1) "1 app" else "${apps.size} apps"
 
         for (pkg in apps) {
@@ -216,20 +310,24 @@ class MainActivity : Activity() {
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(TextView(this).apply {
                 text = label
-                setTextColor(Color.parseColor("#EBF1ED"))
+                setTextColor(textColor)
                 textSize = 14f
             })
             col.addView(TextView(this).apply {
                 text = pkg
-                setTextColor(Color.parseColor("#81938A"))
+                setTextColor(mutedColor)
                 textSize = 10f
             })
             val remove = TextView(this).apply {
-                text = "✕"
-                setTextColor(Color.parseColor("#E0A458"))
+                text = "X"
+                setTextColor(failColor)
                 textSize = 16f
                 gravity = Gravity.CENTER
                 width = (36 * dp).toInt()
+                val tv = TypedValue()
+                if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
+                    setBackgroundResource(tv.resourceId)
+                }
             }
             remove.setOnClickListener {
                 Prefs.removeApp(this, pkg)
@@ -238,6 +336,10 @@ class MainActivity : Activity() {
             row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(remove)
             rows.addView(row)
+            if (pkg != apps.last()) {
+                rows.addView(View(this).apply { setBackgroundColor(outlineColor) },
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp.toInt()))
+            }
         }
     }
 
@@ -289,25 +391,27 @@ class MainActivity : Activity() {
         )
         for (p in pages.values) findViewById<View>(p).visibility = View.GONE
         pages[navId]?.let { findViewById<View>(it).visibility = View.VISIBLE }
-        findViewById<View>(R.id.contentScroll).scrollTo(0, 0)
+        findViewById<ScrollView>(R.id.contentScroll).smoothScrollTo(0, 0)
         when (navId) {
             R.id.navTrain -> populateTrain()
             R.id.navSettings -> populatePermissions()
         }
+        pages[navId]?.let { animateIn(it) }
     }
 
     private fun populateTrain() {
-        findViewById<TextView>(R.id.trainSamples).text = Prefs.eventCount(this).toString()
-        val labeled = Prefs.labeledCount(this)
-        findViewById<TextView>(R.id.trainAccuracy).text =
-            if (labeled == 0) "—" else "${(Prefs.getSuccessRate(this) * 100).toInt()}%"
+        val samples = Prefs.eventCount(this)
+        findViewById<TextView>(R.id.trainSamples).text = samples.toString()
+        findViewById<TextView>(R.id.trainAccuracy).text = accuracyText()
+        findViewById<View>(R.id.trainEmpty).visibility = if (samples == 0) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.btnTrain).visibility = if (samples == 0) View.GONE else View.VISIBLE
     }
 
     private fun populatePermissions() {
         val on = isAccessibilityEnabled()
         val v = findViewById<TextView>(R.id.accessStatus)
         v.text = if (on) "On" else "Off"
-        v.setTextColor(Color.parseColor(if (on) "#B9CABE" else "#E0A458"))
+        v.setTextColor(Color.parseColor(if (on) "#FFFFFF" else "#FF3B30"))
     }
 
     private fun isAccessibilityEnabled(): Boolean {
@@ -331,9 +435,12 @@ class MainActivity : Activity() {
         }
         hourlyChart.setData(hourly, hourlyLabels, "Last 24 Hours")
 
-        val daily = Prefs.getDailyCounts(this, 7)
-        val dailyLabels = arrayOf("7d", "6d", "5d", "4d", "3d", "2d", "Today")
-        dailyChart.setData(daily, dailyLabels, "Last 7 Days")
+        findViewById<TextView>(R.id.homeAccuracy).text = accuracyText()
+    }
+
+    private fun accuracyText(): String {
+        val labeled = Prefs.labeledCount(this)
+        return if (labeled == 0) "-" else "${Math.round(Prefs.getSuccessRate(this) * 100)}%"
     }
 
     private fun showTrainingDialog() {
@@ -345,16 +452,16 @@ class MainActivity : Activity() {
 
         val items = events.map { e ->
             val labelStr = when (e.userLabel) {
-                1 -> "  ✓ correct"
-                0 -> "  ✗ wrong"
-                2 -> "  ⏭ missed"
+                1 -> "  correct"
+                0 -> "  wrong"
+                2 -> "  missed"
                 else -> ""
             }
             val timeStr = dateFormat.format(Date(e.timestamp))
             val idStr = e.viewId ?: "text-match"
             val actionStr = if (e.wasClicked) "clicked" else "detected"
             val app = e.pkg?.let { appLabel(it) } ?: "YouTube"
-            "$app · $timeStr · $actionStr\n$idStr${if (e.text != null) " \"${e.text}\"" else ""}$labelStr"
+            "$app - $timeStr - $actionStr\n$idStr${if (e.text != null) " \"${e.text}\"" else ""}$labelStr"
         }.toTypedArray()
 
         AlertDialog.Builder(this)
@@ -365,21 +472,20 @@ class MainActivity : Activity() {
     }
 
     private fun showLabelDialog(event: Prefs.TrainEvent, index: Int) {
-        val options = arrayOf("✓ Correct skip", "✗ Wrong (false positive)", "⏭ Missed skip")
+        // Buttons instead of setItems: message + items list doesn't render on some devices
         AlertDialog.Builder(this)
             .setTitle("Label this action")
-            .setMessage("${event.pkg?.let { appLabel(it) } ?: "YouTube"}\n${dateFormat.format(Date(event.timestamp))}\nID: ${event.viewId ?: "text"}\nText: ${event.text ?: "—"}")
-            .setItems(options) { _, choice ->
-                when (choice) {
-                    0 -> { Prefs.labelEvent(this, index, 1); Prefs.learnFromFeedback(this); refresh(); populateTrain() }
-                    1 -> { Prefs.labelEvent(this, index, 0); Prefs.learnFromFeedback(this); refresh(); populateTrain() }
-                    2 -> {
-                        Prefs.labelEvent(this, index, 2); Prefs.learnFromFeedback(this); refresh(); populateTrain()
-                        Toast.makeText(this, "Learned from missed skip", Toast.LENGTH_SHORT).show()
-                    }
-                }
+            .setMessage("${event.pkg?.let { appLabel(it) } ?: "YouTube"}\n${dateFormat.format(Date(event.timestamp))}\nID: ${event.viewId ?: "text"}\nText: ${event.text ?: "-"}")
+            .setPositiveButton("Correct") { _, _ ->
+                Prefs.labelEvent(this, index, 1); Prefs.learnFromFeedback(this); refresh(); populateTrain()
             }
-            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Missed") { _, _ ->
+                Prefs.labelEvent(this, index, 2); Prefs.learnFromFeedback(this); refresh(); populateTrain()
+                Toast.makeText(this, "Learned from missed skip", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Wrong") { _, _ ->
+                Prefs.labelEvent(this, index, 0); Prefs.learnFromFeedback(this); refresh(); populateTrain()
+            }
             .show()
     }
 }
