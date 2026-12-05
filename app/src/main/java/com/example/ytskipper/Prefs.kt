@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.lang.reflect.Type
+import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 object Prefs {
@@ -178,8 +179,106 @@ object Prefs {
         val cutoff = now - TimeUnit.DAYS.toMillis(7)
         ts.removeAll { it < cutoff }
         saveTimestamps(c, ts)
-        sp(c).edit().putInt("count", ts.size).apply()
+
+        // Weekly milestone cycle: resets Sunday 12:00 AM
+        var weekStart = sp(c).getLong("week_start", 0L)
+        val expired = weekStart <= 0 || now >= weekStart + TimeUnit.DAYS.toMillis(7)
+        if (expired) weekStart = sundayStart(now)
+        val week = if (expired) 1 else sp(c).getInt("week_count", 0) + 1
+        sp(c).edit()
+            .putInt("count", ts.size)
+            .putLong("week_start", weekStart)
+            .putInt("week_count", week)
+            .putInt("lifetime", lifetime(c) + 1)
+            .apply()
+
+        if (week in Milestones.STEPS) {
+            recordMilestone(c, week)
+            learnFromFeedback(c)
+            setPendingMilestone(c, week)
+            Milestones.notifyIfHit(c, week)
+        }
     }
+
+    fun lifetime(c: Context) = sp(c).getInt("lifetime", 0).coerceAtLeast(0)
+
+    fun countSince(c: Context, since: Long): Int = getTimestamps(c).count { it >= since }
+
+    // --- Weekly milestone cycle ---
+    private fun sundayStart(ms: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = ms
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+        add(Calendar.DAY_OF_YEAR, -(get(Calendar.DAY_OF_WEEK) - 1))
+    }.timeInMillis
+
+    fun weekStart(c: Context): Long {
+        val stored = sp(c).getLong("week_start", 0L)
+        val now = System.currentTimeMillis()
+        return if (stored > 0 && now < stored + TimeUnit.DAYS.toMillis(7)) stored
+        else sundayStart(now)
+    }
+
+    fun weekCount(c: Context): Int {
+        val stored = sp(c).getLong("week_start", 0L)
+        val now = System.currentTimeMillis()
+        return if (stored > 0 && now < stored + TimeUnit.DAYS.toMillis(7))
+            sp(c).getInt("week_count", 0).coerceAtLeast(0) else 0
+    }
+
+    // --- Milestone history: entries encoded "timestamp:step" ---
+    private val strListType: Type = object : TypeToken<MutableList<String>>() {}.type
+
+    fun milestoneHistory(c: Context): List<Pair<Long, Int>> {
+        val json = sp(c).getString("milestones", "[]") ?: "[]"
+        return try {
+            (gson.fromJson<MutableList<String>>(json, strListType) ?: mutableListOf()).mapNotNull {
+                val p = it.split(':')
+                if (p.size == 2) p[0].toLongOrNull()?.let { ts -> p[1].toIntOrNull()?.let { s -> ts to s } } else null
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun recordMilestone(c: Context, step: Int) {
+        val kept = (milestoneHistory(c) + (System.currentTimeMillis() to step)).takeLast(200)
+        sp(c).edit().putString("milestones", gson.toJson(kept.map { "${it.first}:${it.second}" })).apply()
+    }
+
+    fun setPendingMilestone(c: Context, step: Int) = sp(c).edit().putInt("pending_milestone", step).apply()
+    fun pendingMilestone(c: Context) = sp(c).getInt("pending_milestone", 0)
+
+    fun milestoneStats(c: Context): Triple<Int, Int, Int> {
+        val hist = milestoneHistory(c)
+        val now = Calendar.getInstance()
+        val ws = weekStart(c)
+        val refYear = now.get(Calendar.YEAR)
+        val refMonth = now.get(Calendar.MONTH)
+        var week = 0
+        var month = 0
+        var year = 0
+        for ((ts, _) in hist) {
+            val cal = Calendar.getInstance().apply { timeInMillis = ts }
+            if (ts >= ws) week++
+            if (cal.get(Calendar.YEAR) == refYear && cal.get(Calendar.MONTH) == refMonth) month++
+            if (cal.get(Calendar.YEAR) == refYear) year++
+        }
+        return Triple(week, month, year)
+    }
+
+    // Agent self-analysis helpers
+    fun peakHour(c: Context): Int? {
+        val ts = getTimestamps(c)
+        if (ts.isEmpty()) return null
+        return ts.groupingBy {
+            Calendar.getInstance().apply { timeInMillis = it }.get(Calendar.HOUR_OF_DAY)
+        }.eachCount().maxByOrNull { it.value }?.key
+    }
+
+    fun learnedCount(c: Context): Int = learnedMap(c).values.sumOf { it.size }
 
     fun resetCount(c: Context) {
         saveTimestamps(c, emptyList())

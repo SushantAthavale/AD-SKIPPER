@@ -1,14 +1,23 @@
 package com.example.ytskipper
 
+import android.animation.ValueAnimator
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -18,6 +27,7 @@ import android.view.animation.DecelerateInterpolator
 import android.webkit.WebView
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -27,17 +37,24 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var count: TextView
     private lateinit var hourlyChart: SkipChartView
+    private lateinit var milestoneTimeline: LinearLayout
+    private lateinit var cycleLabel: TextView
+    private var congratsOverlay: View? = null
+    private var allowCongrats = false
     private lateinit var enabledSwitch: MaterialSwitch
     private lateinit var lockSwitch: MaterialSwitch
     private lateinit var delaySlider: Slider
     private lateinit var delayValue: TextView
     private var built = false
+    private var shownCount = 0
+    private var countAnimator: ValueAnimator? = null
     private var authAt = 0L
     private var authInProgress = false
     private val AUTH_WINDOW_MS = 60_000L
@@ -46,12 +63,17 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
         ensureAuth()
     }
 
     override fun onResume() {
         super.onResume()
-        if (built) { ensureAuth(); refresh(); populatePermissions(); populateTrain() }
+        if (built) { ensureAuth(); refresh(); populatePermissions(); populateTrain(); if (allowCongrats) showPendingCongrats() }
     }
 
     private fun ensureAuth() {
@@ -88,6 +110,8 @@ class MainActivity : Activity() {
 
         count = findViewById(R.id.count)
         hourlyChart = findViewById(R.id.hourlyChart)
+        milestoneTimeline = findViewById(R.id.milestoneTimeline)
+        cycleLabel = findViewById(R.id.cycleLabel)
         enabledSwitch = findViewById(R.id.enabledSwitch)
         lockSwitch = findViewById(R.id.lockSwitch)
         delaySlider = findViewById(R.id.delaySlider)
@@ -116,7 +140,7 @@ class MainActivity : Activity() {
         findViewById<MaterialButton>(R.id.btnSaveUserId).setOnClickListener {
             Prefs.setUserId(this, userIdInput.text.toString())
             updateGreeting()
-            Toast.makeText(this, "User ID saved", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Username saved", Toast.LENGTH_SHORT).show()
         }
 
         findViewById<MaterialButton>(R.id.btnAccessibility).setOnClickListener {
@@ -154,45 +178,122 @@ class MainActivity : Activity() {
         populateTrain()
         populatePermissions()
 
-        if (!Prefs.onboarded(this)) window.decorView.post { onboarding() }
+        window.decorView.postDelayed({
+            allowCongrats = true
+            if (!Prefs.onboarded(this)) showOnboarding() else showPendingCongrats()
+        }, 4800)
     }
 
-    // First-run guide: what it does -> permission -> pick apps
-    private fun onboarding() {
-        AlertDialog.Builder(this)
-            .setTitle("Welcome to AD SKIPPER")
-            .setMessage("Skips ads for you automatically.\n\nNo internet. No tracking. Everything stays on your phone.")
-            .setPositiveButton("Next") { _, _ -> onboardingPermission() }
-            .setNegativeButton("Skip") { _, _ -> Prefs.setOnboarded(this, true) }
-            .setCancelable(false)
-            .show()
-    }
+    // First-run guide: modern full-screen overlay, 4 steps
+    private var onbStep = 0
+    private var onbOverlay: View? = null
+    private val onbTitles = arrayOf(
+        "Skip ads.\nInstantly.",
+        "What should we call you?",
+        "One permission to go",
+        "Choose your apps"
+    )
+    private val onbSubs = arrayOf(
+        "AD SKIPPER taps the skip button for you — automatically, in the apps you choose.\n\nNo internet. No tracking. Everything stays on your phone.",
+        "Shown on your home screen. You can change it later in Settings.",
+        "AD SKIPPER needs Accessibility access to tap skip buttons. It only looks for skip buttons — your screen never leaves the device.",
+        "Pick where ads should be skipped. YouTube is already selected — add more anytime."
+    )
 
-    private fun onboardingPermission() {
-        AlertDialog.Builder(this)
-            .setTitle("2 of 3 · Allow access")
-            .setMessage("AD SKIPPER needs Accessibility access to tap the Skip button for you. It only looks for skip buttons — your screen content never leaves the device.")
-            .setPositiveButton("Enable now") { _, _ ->
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                onboardingApps()
+    private fun showOnboarding() {
+        if (onbOverlay != null || Prefs.onboarded(this)) return
+        val overlay = layoutInflater.inflate(R.layout.view_onboarding, null)
+        onbOverlay = overlay
+        onbStep = 0
+
+        val dots = overlay.findViewById<LinearLayout>(R.id.onbDots)
+        for (i in 0 until onbTitles.size) {
+            dots.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply {
+                    marginEnd = dp(8)
+                }
+                setBackgroundResource(android.R.color.transparent)
+            })
+        }
+
+        overlay.findViewById<View>(R.id.onbPrimary).setOnClickListener {
+            when (onbStep) {
+                0 -> renderOnbStep(1)
+                1 -> {
+                    Prefs.setUserId(this, overlay.findViewById<EditText>(R.id.onbName).text.toString())
+                    updateGreeting()
+                    renderOnbStep(2)
+                }
+                2 -> {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    renderOnbStep(3)
+                }
+                else -> finishOnboarding(openApps = true)
             }
-            .setNegativeButton("Later") { _, _ -> onboardingApps() }
-            .setCancelable(false)
-            .show()
+        }
+        overlay.findViewById<View>(R.id.onbSecondary).setOnClickListener {
+            if (onbStep == 0) finishOnboarding(false) else if (onbStep < 3) renderOnbStep(onbStep + 1) else finishOnboarding(false)
+        }
+
+        findViewById<ViewGroup>(android.R.id.content).addView(overlay)
+        renderOnbStep(0, animate = false)
+        overlay.alpha = 0f
+        overlay.animate().alpha(1f).setDuration(300).start()
     }
 
-    private fun onboardingApps() {
-        AlertDialog.Builder(this)
-            .setTitle("3 of 3 · Choose apps")
-            .setMessage("Pick where ads should be skipped. YouTube is already selected.")
-            .setPositiveButton("Choose apps") { _, _ ->
-                Prefs.setOnboarded(this, true)
-                findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.navApps
+    private fun renderOnbStep(step: Int, animate: Boolean = true) {
+        val overlay = onbOverlay ?: return
+        onbStep = step
+        overlay.findViewById<TextView>(R.id.onbStep).text = "STEP ${step + 1} OF ${onbTitles.size}"
+        overlay.findViewById<TextView>(R.id.onbTitle).text = onbTitles[step]
+        overlay.findViewById<TextView>(R.id.onbSub).text = onbSubs[step]
+        overlay.findViewById<View>(R.id.onbNameBox).visibility = if (step == 1) View.VISIBLE else View.GONE
+        if (step == 1) overlay.findViewById<EditText>(R.id.onbName).setText(Prefs.userId(this))
+        overlay.findViewById<TextView>(R.id.onbPrimary).text = when (step) {
+            0 -> "Get started"
+            1 -> "Continue"
+            2 -> "Enable access"
+            else -> "Choose apps"
+        }
+        overlay.findViewById<TextView>(R.id.onbSecondary).text = when (step) {
+            0 -> "Skip setup"
+            3 -> "Done"
+            else -> "Skip"
+        }
+
+        val dots = overlay.findViewById<LinearLayout>(R.id.onbDots)
+        for (i in 0 until dots.childCount) {
+            val dot = dots.getChildAt(i)
+            val active = i == step
+            dot.layoutParams = LinearLayout.LayoutParams(if (active) dp(26) else dp(8), dp(8)).apply { marginEnd = dp(8) }
+            val bg = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(if (active) Color.parseColor("#FF3B30") else Color.parseColor("#3A3A3A"))
             }
-            .setNegativeButton("Done") { _, _ -> Prefs.setOnboarded(this, true) }
-            .setCancelable(false)
-            .show()
+            dot.background = bg
+        }
+
+        if (animate) {
+            val content = arrayOf(R.id.onbTitle, R.id.onbSub, R.id.onbNameBox, R.id.onbStep)
+            for (id in content) {
+                val v = overlay.findViewById<View>(id)
+                v.alpha = 0f
+                v.translationY = dp(18).toFloat()
+                v.animate().alpha(1f).translationY(0f).setDuration(260).start()
+            }
+        }
     }
+
+    private fun finishOnboarding(openApps: Boolean) {
+        Prefs.setOnboarded(this, true)
+        onbOverlay?.animate()?.alpha(0f)?.setDuration(220)?.withEndAction {
+            (onbOverlay?.parent as? ViewGroup)?.removeView(onbOverlay)
+            onbOverlay = null
+        }?.start() ?: run { onbOverlay = null }
+        if (openApps) findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.navApps
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     // Launch splash: plays the AD SKIPPER logo animation once, then fades into the app
     private fun showSplash() {
@@ -393,6 +494,10 @@ class MainActivity : Activity() {
         pages[navId]?.let { findViewById<View>(it).visibility = View.VISIBLE }
         findViewById<ScrollView>(R.id.contentScroll).smoothScrollTo(0, 0)
         when (navId) {
+            R.id.navHome -> {
+                updateCharts()
+                animateCount(Prefs.count(this), fromZero = true)
+            }
             R.id.navTrain -> populateTrain()
             R.id.navSettings -> populatePermissions()
         }
@@ -405,6 +510,18 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.trainAccuracy).text = accuracyText()
         findViewById<View>(R.id.trainEmpty).visibility = if (samples == 0) View.VISIBLE else View.GONE
         findViewById<View>(R.id.btnTrain).visibility = if (samples == 0) View.GONE else View.VISIBLE
+
+        val (week, month, year) = Prefs.milestoneStats(this)
+        findViewById<TextView>(R.id.mHistWeek).text = week.toString()
+        findViewById<TextView>(R.id.mHistMonth).text = month.toString()
+        findViewById<TextView>(R.id.mHistYear).text = year.toString()
+        val last = Prefs.milestoneHistory(this).lastOrNull()
+        val df = SimpleDateFormat("MMM d · h:mm a", Locale.getDefault())
+        findViewById<TextView>(R.id.mHistLast).text = if (last == null) {
+            "No milestones yet — hit 10 skips this week to start your streak."
+        } else {
+            "Last unlocked: ${last.second} ads · ${df.format(Date(last.first))}"
+        }
     }
 
     private fun populatePermissions() {
@@ -423,8 +540,154 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        if (::count.isInitialized) count.text = Prefs.count(this).toString()
+        if (::count.isInitialized) animateCount(Prefs.count(this))
         updateCharts()
+        renderMilestones()
+    }
+
+    // Weekly milestone timeline under the graph
+    private fun renderMilestones() {
+        if (!::milestoneTimeline.isInitialized) return
+        val week = Prefs.weekCount(this)
+        val weekStart = Prefs.weekStart(this)
+        val unlockedAt = Prefs.milestoneHistory(this)
+            .filter { it.first >= weekStart }
+            .associate { it.second to it.first }
+        val df = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
+
+        cycleLabel.text = "$week skips this week · resets Sunday 12:00 AM"
+        milestoneTimeline.removeAllViews()
+        for ((i, m) in Milestones.STEPS.withIndex()) {
+            val done = week >= m
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+            val dotCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            val dot = TextView(this).apply {
+                text = if (done) "✓" else ""
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dpSmall(22), dpSmall(22))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    if (done) {
+                        setColor(Color.parseColor("#FF3B30"))
+                    } else {
+                        setStroke(dpSmall(2), Color.parseColor("#3A3A3A"))
+                        setColor(Color.TRANSPARENT)
+                    }
+                }
+            }
+            dotCol.addView(dot)
+            if (i < Milestones.STEPS.size - 1) {
+                dotCol.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dpSmall(2), 0, 1f)
+                    setBackgroundColor(Color.parseColor("#2A2A2A"))
+                })
+            }
+            row.addView(dotCol, LinearLayout.LayoutParams(dpSmall(28), LinearLayout.LayoutParams.MATCH_PARENT))
+
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dpSmall(10), 0, 0, dpSmall(14))
+            }
+            val title = TextView(this).apply {
+                text = "$m ads skipped"
+                textSize = 14f
+                setTextColor(Color.parseColor(if (done) "#FFFFFF" else "#9A9A9A"))
+                setTypeface(null, if (done) Typeface.BOLD else Typeface.NORMAL)
+            }
+            val sub = TextView(this).apply {
+                text = if (done) {
+                    unlockedAt[m]?.let { "Unlocked ${df.format(Date(it))}" } ?: "Unlocked this week"
+                } else {
+                    "${m - week} more to go"
+                }
+                textSize = 12f
+                setTextColor(Color.parseColor("#9A9A9A"))
+                setPadding(0, dpSmall(2), 0, 0)
+            }
+            textCol.addView(title)
+            textCol.addView(sub)
+            row.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+            milestoneTimeline.addView(row)
+        }
+    }
+
+    private fun dpSmall(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    // Congratulation overlay after finishing a milestone (shown when the app opens)
+    private fun showPendingCongrats() {
+        val step = Prefs.pendingMilestone(this)
+        if (step == 0 || onbOverlay != null || congratsOverlay != null) return
+        val root = findViewById<ViewGroup>(android.R.id.content)
+        val v = layoutInflater.inflate(R.layout.view_milestone_congrats, null)
+        congratsOverlay = v
+
+        val name = Prefs.userId(this).ifBlank { "friend" }
+        v.findViewById<TextView>(R.id.congratsTitle).text = "$step ads skipped this week"
+        v.findViewById<TextView>(R.id.congratsName).text = "Nice work, $name."
+        v.findViewById<TextView>(R.id.congratsMsg).text =
+            "Your agent is getting sharper. Give it a quick test so it stays that way."
+        v.findViewById<TextView>(R.id.congratsInsight).text = Milestones.insight(this)
+
+        val countView = v.findViewById<TextView>(R.id.congratsCount)
+        ValueAnimator.ofInt(0, step).apply {
+            duration = 900
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { countView.text = (it.animatedValue as Int).toString() }
+            start()
+        }
+
+        val logo = v.findViewById<View>(R.id.congratsLogo)
+        logo.scaleX = 0.4f
+        logo.scaleY = 0.4f
+        logo.animate().scaleX(1f).scaleY(1f).setDuration(420)
+            .setInterpolator(android.view.animation.OvershootInterpolator()).start()
+
+        val card = v.findViewById<View>(R.id.congratsCard)
+        card.alpha = 0f
+        card.translationY = dpSmall(40).toFloat()
+        card.animate().alpha(1f).translationY(0f).setDuration(320).start()
+
+        v.findViewById<View>(R.id.congratsPrimary).setOnClickListener {
+            Prefs.setPendingMilestone(this, 0)
+            dismissCongrats()
+            findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.navTrain
+        }
+        v.findViewById<View>(R.id.congratsSecondary).setOnClickListener {
+            Prefs.setPendingMilestone(this, 0)
+            dismissCongrats()
+        }
+
+        root.addView(v)
+    }
+
+    private fun dismissCongrats() {
+        congratsOverlay?.animate()?.alpha(0f)?.setDuration(200)?.withEndAction {
+            (congratsOverlay?.parent as? ViewGroup)?.removeView(congratsOverlay)
+            congratsOverlay = null
+        }?.start() ?: run { congratsOverlay = null }
+    }
+
+    // Animated count-up for the hero number
+    private fun animateCount(to: Int, fromZero: Boolean = false) {
+        countAnimator?.cancel()
+        val from = if (fromZero) 0 else shownCount
+        if (from == to) { count.text = to.toString(); return }
+        countAnimator = ValueAnimator.ofInt(from, to).apply {
+            duration = 900
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                shownCount = it.animatedValue as Int
+                count.text = shownCount.toString()
+            }
+            start()
+        }
     }
 
     private fun updateCharts() {
@@ -450,23 +713,33 @@ class MainActivity : Activity() {
             return
         }
 
-        val items = events.map { e ->
-            val labelStr = when (e.userLabel) {
-                1 -> "  correct"
-                0 -> "  wrong"
-                2 -> "  missed"
-                else -> ""
-            }
+        val rows = events.map { e ->
             val timeStr = dateFormat.format(Date(e.timestamp))
-            val idStr = e.viewId ?: "text-match"
-            val actionStr = if (e.wasClicked) "clicked" else "detected"
             val app = e.pkg?.let { appLabel(it) } ?: "YouTube"
-            "$app - $timeStr - $actionStr\n$idStr${if (e.text != null) " \"${e.text}\"" else ""}$labelStr"
-        }.toTypedArray()
+            val actionStr = if (e.wasClicked) "clicked" else "detected"
+            val base = "$timeStr  ·  $app  ·  $actionStr"
+            val tag = when (e.userLabel) {
+                1 -> "  ● correct"
+                0 -> "  ● wrong"
+                2 -> "  ● missed"
+                else -> "  ● unlabeled"
+            }
+            val color = when (e.userLabel) {
+                1 -> Color.parseColor("#34C759")
+                0 -> Color.parseColor("#FF3B30")
+                2 -> Color.parseColor("#FF9500")
+                else -> Color.parseColor("#9A9A9A")
+            }
+            SpannableString(base + tag).apply {
+                setSpan(ForegroundColorSpan(color), base.length, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
 
         AlertDialog.Builder(this)
             .setTitle("Review & train")
-            .setItems(items) { _, idx -> showLabelDialog(events[idx], idx) }
+            .setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, rows)) { _, idx ->
+                showLabelDialog(events[idx], idx)
+            }
             .setNegativeButton("Close", null)
             .show()
     }
