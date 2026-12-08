@@ -29,6 +29,8 @@ All builds are signed APKs you can install directly (enable "Install unknown app
 | Version | Date | Download | Notes |
 |:--|:--|:--|:--|
 | **v2.0.0** | 2026-12-08 | [AD-SKIPPER-2.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.0.0/AD-SKIPPER-2.0-stable.apk) | First public release |
+| v1.9.0 | 2026-12-08 | [AD-SKIPPER-1.9-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v1.9.0/AD-SKIPPER-1.9-stable.apk) | Previous stable |
+| v1.4.0 | 2026-12-05 | [AD-SKIPPER-1.4-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v1.4.0/AD-SKIPPER-1.4-stable.apk) | Earlier stable |
 
 See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SKIPPER/releases).
 
