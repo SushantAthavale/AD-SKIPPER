@@ -1,6 +1,17 @@
 package com.example.ytskipper
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -18,7 +29,24 @@ class SkipService : AccessibilityService() {
         const val MAX_LABEL_LENGTH = 32
         const val JITTER_MS = 120L
         const val COUNTDOWN_MAX_SECONDS = 10
+        const val ACTION_PAUSE = "com.example.ytskipper.action.PAUSE"
+        const val ACTION_RESUME = "com.example.ytskipper.action.RESUME"
+        const val ACTION_SNOOZE = "com.example.ytskipper.action.SNOOZE"
+        const val ACTION_STOP = "com.example.ytskipper.action.STOP"
+        const val EXTRA_MINUTES = "minutes"
+        const val ALERT_ID = 901
+        const val ALERT_CHANNEL = "alerts_v2"
+        const val ALERT_COOLDOWN_MS = 10 * 60 * 1000L
+        val ALERT_VIBRATION = longArrayOf(0, 300, 150, 300)
+        const val STATUS_ID = 900
+        const val STATUS_CHANNEL = "status"
     }
+
+    private var lastStatusEnabled: Boolean? = null
+    private var lastSnoozeActive = false
+    private var lastAlertCheck = 0L
+    private var lastAlertFire = 0L
+    private val statusRefresh = Runnable { updateStatus() }
 
     private val handler = Handler(Looper.getMainLooper())
     private var pending = false
@@ -40,12 +68,237 @@ class SkipService : AccessibilityService() {
         super.onCreate()
         handler.removeCallbacksAndMessages(null)
         pending = false
+        createStatusChannel()
+        createAlertChannel()
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        updateStatus()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_PAUSE -> {
+                Prefs.setEnabled(this, false)
+                updateStatus()
+            }
+            ACTION_RESUME -> {
+                Prefs.clearSnooze(this)
+                Prefs.setAlertSnooze(this, false)
+                Prefs.setEnabled(this, true)
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ALERT_ID)
+                updateStatus()
+            }
+            ACTION_SNOOZE -> {
+                val minutes = intent.getIntExtra(EXTRA_MINUTES, 15).coerceIn(1, 720)
+                Prefs.setAlertSnooze(this, false)
+                Prefs.setSnooze(this, System.currentTimeMillis() + minutes * 60_000L)
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ALERT_ID)
+                updateStatus()
+            }
+            ACTION_STOP -> {
+                Prefs.clearSnooze(this)
+                Prefs.setAlertSnooze(this, false)
+                Prefs.setEnabled(this, false)
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ALERT_ID)
+                updateStatus()
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun createStatusChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(STATUS_CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(STATUS_CHANNEL, "Skip status", NotificationManager.IMPORTANCE_LOW)
+                    .apply {
+                        setShowBadge(false)
+                        description = "Live skip status with snooze and resume controls"
+                    }
+            )
+        }
+    }
+
+    // Persistent status line: live count, snooze shortcuts, resume when snoozed
+    private fun updateStatus() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        handler.removeCallbacks(statusRefresh)
+        val on = Prefs.enabled(this)
+        val snoozed = Prefs.isSnoozed(this)
+        val left = Prefs.snoozeMinutesLeft(this)
+        lastStatusEnabled = on
+        lastSnoozeActive = snoozed
+        val week = Prefs.weekCount(this)
+        val lifetime = Prefs.lifetime(this)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, STATUS_CHANNEL)
+        else Notification.Builder(this)
+        val alertMode = snoozed && Prefs.alertSnooze(this)
+        builder.setSmallIcon(if (alertMode) R.drawable.ic_alert else R.drawable.ic_notify)
+            .setColor(0xFFFF3B30.toInt())
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentTitle(
+                when {
+                    snoozed -> "Snoozed \u00b7 ${left}m left"
+                    on -> "Skipping on"
+                    else -> "Skipping paused"
+                }
+            )
+            .setContentText(
+                when {
+                    snoozed -> "$week this week \u00b7 resumes automatically"
+                    on -> "$week this week \u00b7 $lifetime all-time"
+                    else -> "Tap Resume to start again"
+                }
+            )
+            .setStyle(Notification.BigTextStyle().bigText(
+                when {
+                    snoozed -> "Snoozed for $left more minute${if (left == 1) "" else "s"}.\nSkipping resumes automatically \u2014 tap Resume to end it now."
+                    on -> "$week ads this week \u00b7 $lifetime all-time \u00b7 ${Prefs.learnedCount(this)} patterns learned\nSnooze for a while if you need a break."
+                    else -> "Tap Resume to start again \u2014 your history is kept."
+                }
+            ))
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this, 0,
+                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+        if (snoozed) {
+            builder.addAction(0, "Resume now", actionIntent(ACTION_RESUME, 1, 0))
+        } else {
+            builder.addAction(0, "5m", actionIntent(ACTION_SNOOZE, 2, 5))
+            builder.addAction(0, "15m", actionIntent(ACTION_SNOOZE, 3, 15))
+            builder.addAction(0, "1h", actionIntent(ACTION_SNOOZE, 4, 60))
+        }
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(STATUS_ID, builder.build())
+        if (snoozed) {
+            val remaining = Prefs.snoozedUntil(this) - System.currentTimeMillis()
+            handler.postDelayed(statusRefresh, remaining.coerceAtLeast(500) + 300)
+        }
+    }
+
+    private fun actionIntent(action: String, requestCode: Int, minutes: Int): PendingIntent {
+        val intent = Intent(this, SkipService::class.java).setAction(action)
+        if (minutes > 0) intent.putExtra(EXTRA_MINUTES, minutes)
+        return PendingIntent.getService(this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun createAlertChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(ALERT_CHANNEL) == null) {
+            val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            nm.createNotificationChannel(
+                NotificationChannel(ALERT_CHANNEL, "Security alerts", NotificationManager.IMPORTANCE_HIGH)
+                    .apply {
+                        setShowBadge(true)
+                        description = "Sounds when another app warns about accessibility; the skipper stands down"
+                        setSound(sound, attrs)
+                        enableVibration(true)
+                        vibrationPattern = ALERT_VIBRATION
+                    }
+            )
+        }
+    }
+
+    // Agent training: other apps sometimes warn about accessibility. Stand down instead of arguing.
+    private fun maybeStandDown(pkg: String, event: AccessibilityEvent) {
+        if (pkg == packageName || pkg == "com.android.settings") return
+        if (!Prefs.alertAutoSnooze(this)) return
+        val now = System.currentTimeMillis()
+        if (now - lastAlertCheck < 1500) return
+        lastAlertCheck = now
+        if (now - lastAlertFire < ALERT_COOLDOWN_MS) return
+        val hay = buildString {
+            event.text?.forEach { append(it).append(' ') }
+            event.contentDescription?.let { append(it) }
+        }.lowercase()
+        if (hay.length < 8) return
+        val phrase = Prefs.alertPhrases(this).firstOrNull {
+            it.isNotBlank() && hay.contains(it.lowercase())
+        } ?: return
+        lastAlertFire = now
+        Prefs.bumpAlertHits(this)
+        Prefs.setAlertSnooze(this, true)
+        Prefs.setSnooze(this, now + 15 * 60_000L)
+        showAlert(pkg, phrase)
+        updateStatus()
+    }
+
+    private fun showAlert(pkg: String, phrase: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val app = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+        } catch (e: Exception) {
+            pkg
+        }
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, ALERT_CHANNEL)
+        else Notification.Builder(this)
+        builder.setSmallIcon(R.drawable.ic_alert)
+            .setLargeIcon(alertBitmap())
+            .setColor(0xFFFF3B30.toInt())
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentTitle("Skipping paused for your safety")
+            .setContentText("$app warned about accessibility \u00b7 snoozed 15m")
+            .setStyle(Notification.BigTextStyle().bigText(
+                "\u201c$phrase\u201d was detected in $app.\nAD SKIPPER stepped back for 15 minutes and will resume on its own. Pick a window."
+            ))
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this, 10,
+                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            .setAutoCancel(true)
+            .addAction(0, "5m", actionIntent(ACTION_SNOOZE, 2, 5))
+            .addAction(0, "15m", actionIntent(ACTION_SNOOZE, 3, 15))
+            .addAction(0, "1h", actionIntent(ACTION_SNOOZE, 4, 60))
+        if (Build.VERSION.SDK_INT < 26) {
+            builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+                .setVibrate(ALERT_VIBRATION)
+        }
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(ALERT_ID, builder.build())
+    }
+
+    private fun alertBitmap(): Bitmap {
+        val size = (96 * resources.displayMetrics.density).toInt().coerceAtLeast(96)
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val d = getDrawable(R.drawable.ic_alert_large) ?: return bmp
+        d.setBounds(0, 0, size, size)
+        d.draw(Canvas(bmp))
+        return bmp
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
+        val enabledNow = Prefs.enabled(this)
+        val snoozedNow = Prefs.isSnoozed(this)
+        if (lastStatusEnabled != enabledNow || lastSnoozeActive != snoozedNow) updateStatus()
+        if (snoozedNow) return
+        if (event != null) maybeStandDown(pkg, event)
+        if (pkg == InstaAds.PKG) {
+            if (enabledNow) InstaAds.process(this)
+            return
+        }
         if (pkg !in Prefs.apps(this)) return
-        if (pending || !Prefs.enabled(this) || rateLimited()) return
+        if (pending || !enabledNow || rateLimited()) return
 
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != pkg) return
@@ -78,6 +331,8 @@ class SkipService : AccessibilityService() {
                 if (fresh != null && clickNode(fresh, pkg)) {
                     recentClicks.addLast(SystemClock.elapsedRealtime())
                     Prefs.addCount(this)
+                    Prefs.bumpAppSkip(this, pkg)
+                    updateStatus()
                     val fid = fresh.viewIdResourceName?.let { it.substringAfterLast("/") }
                     Prefs.recordEvent(
                         this, fid, fresh.text?.toString(), fresh.contentDescription?.toString(),
@@ -134,7 +389,19 @@ class SkipService : AccessibilityService() {
                 ?.firstOrNull { it.isVisibleToUser && it.packageName?.toString() == pkg }
                 ?.let { return it }
         }
-        // 2. Text / content-description based search
+        // 2. Labels learned from user feedback (works for any app)
+        val blockedLabels = Prefs.blockedLabelsFor(this, pkg)
+        for (lbl in Prefs.learnedLabelsFor(this, pkg)) {
+            if (lbl in blockedLabels) continue
+            root.findAccessibilityNodeInfosByText(lbl)
+                ?.firstOrNull {
+                    it.isVisibleToUser && !it.isPassword && it.packageName?.toString() == pkg &&
+                        (it.text?.toString()?.trim()?.equals(lbl, true) == true ||
+                            it.contentDescription?.toString()?.trim()?.equals(lbl, true) == true)
+                }
+                ?.let { return it }
+        }
+        // 3. Text / content-description based search
         for (pattern in listOf("Skip", "skip", "SKIP")) {
             root.findAccessibilityNodeInfosByText(pattern)
                 ?.firstOrNull {
@@ -170,6 +437,7 @@ class SkipService : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         pending = false
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(STATUS_ID)
         super.onDestroy()
     }
 }

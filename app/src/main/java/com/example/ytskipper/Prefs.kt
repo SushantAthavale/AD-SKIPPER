@@ -18,6 +18,47 @@ object Prefs {
 
     fun enabled(c: Context) = sp(c).getBoolean("enabled", true)
     fun setEnabled(c: Context, v: Boolean) = sp(c).edit().putBoolean("enabled", v).apply()
+
+    // Temporary pause: skipping is suppressed until the timestamp, then resumes by itself
+    fun snoozedUntil(c: Context) = sp(c).getLong("snoozed_until", 0L)
+    fun isSnoozed(c: Context) = snoozedUntil(c) > System.currentTimeMillis()
+    fun setSnooze(c: Context, untilMs: Long) = sp(c).edit().putLong("snoozed_until", untilMs).apply()
+    fun clearSnooze(c: Context) = sp(c).edit().putLong("snoozed_until", 0L).apply()
+    fun alertSnooze(c: Context) = sp(c).getBoolean("snooze_from_alert", false)
+    fun setAlertSnooze(c: Context, v: Boolean) = sp(c).edit().putBoolean("snooze_from_alert", v).apply()
+    fun snoozeMinutesLeft(c: Context): Int {
+        val ms = snoozedUntil(c) - System.currentTimeMillis()
+        return if (ms <= 0) 0 else Math.ceil(ms / 60_000.0).toInt()
+    }
+
+    // --- Security-alert detection (agent stands down when another app warns about it) ---
+    private val defaultAlertPhrases = listOf(
+        "suspicious accessibility",
+        "accessibility service",
+        "accessibility permission",
+        "security alert",
+        "screen access",
+        "harmful app",
+        "dangerous app"
+    )
+
+    fun alertPhrases(c: Context): List<String> {
+        val json = sp(c).getString("alert_phrases", null) ?: return defaultAlertPhrases
+        return try {
+            val list = gson.fromJson<MutableList<String>>(json, strListType)
+            if (list.isNullOrEmpty()) defaultAlertPhrases else list
+        } catch (e: Exception) {
+            defaultAlertPhrases
+        }
+    }
+
+    fun setAlertPhrases(c: Context, v: List<String>) =
+        sp(c).edit().putString("alert_phrases", gson.toJson(v)).apply()
+
+    fun alertAutoSnooze(c: Context) = sp(c).getBoolean("alert_auto_snooze", true)
+    fun setAlertAutoSnooze(c: Context, v: Boolean) = sp(c).edit().putBoolean("alert_auto_snooze", v).apply()
+    fun alertHits(c: Context) = sp(c).getInt("alert_hits", 0).coerceAtLeast(0)
+    fun bumpAlertHits(c: Context) = sp(c).edit().putInt("alert_hits", alertHits(c) + 1).apply()
     fun delay(c: Context) = sp(c).getInt("delay", 300).coerceIn(0, 2000)
     fun setDelay(c: Context, v: Int) = sp(c).edit().putInt("delay", v.coerceIn(0, 2000)).apply()
     fun count(c: Context) = sp(c).getInt("count", 0).coerceAtLeast(0)
@@ -25,6 +66,10 @@ object Prefs {
     fun setLock(c: Context, v: Boolean) = sp(c).edit().putBoolean("lock", v).apply()
     fun onboarded(c: Context) = sp(c).getBoolean("onboarded", false)
     fun setOnboarded(c: Context, v: Boolean) = sp(c).edit().putBoolean("onboarded", v).apply()
+    fun splashVersion(c: Context) = sp(c).getString("splash_version", "") ?: ""
+    fun setSplashVersion(c: Context, v: String) = sp(c).edit().putString("splash_version", v).apply()
+    fun splashDay(c: Context) = sp(c).getString("splash_day", "") ?: ""
+    fun setSplashDay(c: Context, v: String) = sp(c).edit().putString("splash_day", v).apply()
     fun userId(c: Context) = sp(c).getString("user_id", "") ?: ""
     fun setUserId(c: Context, v: String) = sp(c).edit().putString("user_id", v.trim()).apply()
     fun notifAsked(c: Context) = sp(c).getBoolean("notif_asked", false)
@@ -82,6 +127,8 @@ object Prefs {
 
     fun labeledCount(c: Context): Int = getEvents(c).count { it.userLabel != -1 }
 
+    fun correctCount(c: Context): Int = getEvents(c).count { it.userLabel == 1 }
+
     fun labelEvent(c: Context, index: Int, label: Int) {
         val events = getEvents(c)
         val reversedIndex = events.size - 1 - index
@@ -133,27 +180,73 @@ object Prefs {
     fun learnedFor(c: Context, pkg: String): Set<String> = learnedMap(c)[pkg] ?: emptySet()
     fun blockedFor(c: Context, pkg: String): Set<String> = blockedMap(c)[pkg] ?: emptySet()
 
+    private fun labelMap(c: Context, key: String): MutableMap<String, MutableSet<String>> {
+        val json = sp(c).getString(key, null) ?: return mutableMapOf()
+        return try {
+            gson.fromJson<MutableMap<String, MutableSet<String>>>(json, mapSetType) ?: mutableMapOf()
+        } catch (e: Exception) {
+            mutableMapOf()
+        }
+    }
+
+    private fun saveLabelMap(c: Context, key: String, m: Map<String, MutableSet<String>>) =
+        sp(c).edit().putString(key, gson.toJson(m)).apply()
+
+    fun learnedLabelsFor(c: Context, pkg: String): Set<String> =
+        labelMap(c, "learned_labels_v2")[pkg] ?: emptySet()
+
+    fun blockedLabelsFor(c: Context, pkg: String): Set<String> =
+        labelMap(c, "blocked_labels_v2")[pkg] ?: emptySet()
+
+    fun allLearned(c: Context): Map<String, Set<String>> = learnedMap(c)
+
+    fun mergeLearned(c: Context, incoming: Map<String, Set<String>>) {
+        val m = learnedMap(c)
+        for ((pkg, ids) in incoming) m.getOrPut(pkg) { mutableSetOf() }.addAll(ids)
+        cap(m)
+        saveLearnedMap(c, m)
+    }
+
+    private fun normLabel(s: String?): String? {
+        val t = s?.trim()?.lowercase() ?: return null
+        return if (t.isEmpty() || t.length > 24) null else t
+    }
+
     fun learnFromFeedback(c: Context) {
         val events = getEvents(c)
         val learned = learnedMap(c)
         val blocked = blockedMap(c)
+        val learnedLabels = labelMap(c, "learned_labels_v2")
+        val blockedLabels = labelMap(c, "blocked_labels_v2")
         for (e in events) {
-            val id = e.viewId ?: continue
             val pkg = e.pkg ?: DEFAULT_PKG
+            val labels = listOfNotNull(normLabel(e.text), normLabel(e.contentDesc)).toSet()
+            val id = e.viewId
             when (e.userLabel) {
                 1, 2 -> {
-                    learned.getOrPut(pkg) { mutableSetOf() }.add(id)
-                    blocked[pkg]?.remove(id)
+                    id?.let {
+                        learned.getOrPut(pkg) { mutableSetOf() }.add(it)
+                        blocked[pkg]?.remove(it)
+                    }
+                    // Learn text patterns so the same button is found in any app
+                    labels.forEach { learnedLabels.getOrPut(pkg) { mutableSetOf() }.add(it) }
+                    labels.forEach { blockedLabels[pkg]?.remove(it) }
                 }
                 0 -> {
-                    blocked.getOrPut(pkg) { mutableSetOf() }.add(id)
-                    learned[pkg]?.remove(id)
+                    id?.let {
+                        blocked.getOrPut(pkg) { mutableSetOf() }.add(it)
+                        learned[pkg]?.remove(it)
+                    }
+                    labels.forEach { blockedLabels.getOrPut(pkg) { mutableSetOf() }.add(it) }
+                    labels.forEach { learnedLabels[pkg]?.remove(it) }
                 }
             }
         }
-        cap(learned); cap(blocked)
+        cap(learned); cap(blocked); cap(learnedLabels); cap(blockedLabels)
         saveLearnedMap(c, learned)
         saveBlockedMap(c, blocked)
+        saveLabelMap(c, "learned_labels_v2", learnedLabels)
+        saveLabelMap(c, "blocked_labels_v2", blockedLabels)
     }
 
     private fun cap(m: MutableMap<String, MutableSet<String>>) {
@@ -282,10 +375,69 @@ object Prefs {
 
     fun learnedCount(c: Context): Int = learnedMap(c).values.sumOf { it.size }
 
+    // --- Per-app skip counters ---
+    private val mapIntType: Type = object : TypeToken<MutableMap<String, Int>>() {}.type
+
+    fun appSkips(c: Context): Map<String, Int> {
+        val json = sp(c).getString("skips_by_pkg", null) ?: return emptyMap()
+        return try {
+            gson.fromJson<MutableMap<String, Int>>(json, mapIntType) ?: emptyMap()
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun bumpAppSkip(c: Context, pkg: String) {
+        val m = appSkips(c).toMutableMap()
+        m[pkg] = (m[pkg] ?: 0) + 1
+        sp(c).edit().putString("skips_by_pkg", gson.toJson(m)).apply()
+    }
+
+    // --- Beta programme (offline: pasted tester reports) ---
+    fun betaCode(c: Context) = sp(c).getString("beta_code", "") ?: ""
+    fun setBetaCode(c: Context, v: String) = sp(c).edit().putString("beta_code", v).apply()
+    fun betaApproved(c: Context) = sp(c).getBoolean("beta_approved", false)
+    fun setBetaApproved(c: Context, v: Boolean) = sp(c).edit().putBoolean("beta_approved", v).apply()
+
+    private val mapStrType: Type = object : TypeToken<MutableMap<String, String>>() {}.type
+
+    // code -> "skips,events,labels,correct,timestamp"
+    fun betaReports(c: Context): Map<String, String> {
+        val json = sp(c).getString("beta_reports", null) ?: return emptyMap()
+        return try {
+            gson.fromJson<MutableMap<String, String>>(json, mapStrType) ?: emptyMap()
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun saveBetaReport(c: Context, code: String, skips: Int, events: Int, labels: Int, correct: Int) {
+        val m = betaReports(c).toMutableMap()
+        m[code] = "$skips,$events,$labels,$correct,${System.currentTimeMillis()}"
+        sp(c).edit().putString("beta_reports", gson.toJson(m)).apply()
+    }
+
     fun resetCount(c: Context) {
         saveTimestamps(c, emptyList())
-        sp(c).edit().putInt("count", 0).apply()
+        sp(c).edit().putInt("count", 0)
+            .putInt("ig_seen", 0).putInt("ig_would", 0).putInt("ig_tapped", 0)
+            .putInt("ig_actionable", 0).putInt("ig_partial", 0)
+            .apply()
     }
+
+    // Instagram Reels: off / learn (count only) / active (swipe past ad)
+    fun igMode(c: Context) = sp(c).getString("ig_mode", "learn") ?: "learn"
+    fun setIgMode(c: Context, v: String) = sp(c).edit().putString("ig_mode", v).apply()
+    fun igSeen(c: Context) = sp(c).getInt("ig_seen", 0)
+    fun bumpIgSeen(c: Context) = sp(c).edit().putInt("ig_seen", igSeen(c) + 1).apply()
+    fun igWould(c: Context) = sp(c).getInt("ig_would", 0)
+    fun bumpIgWould(c: Context) = sp(c).edit().putInt("ig_would", igWould(c) + 1).apply()
+    fun igTapped(c: Context) = sp(c).getInt("ig_tapped", 0)
+    fun bumpIgTapped(c: Context) = sp(c).edit().putInt("ig_tapped", igTapped(c) + 1).apply()
+    fun igActionable(c: Context) = sp(c).getInt("ig_actionable", 0)
+    fun bumpIgActionable(c: Context) = sp(c).edit().putInt("ig_actionable", igActionable(c) + 1).apply()
+    fun igPartial(c: Context) = sp(c).getInt("ig_partial", 0)
+    fun bumpIgPartial(c: Context) = sp(c).edit().putInt("ig_partial", igPartial(c) + 1).apply()
 
     fun getHourlyCounts(c: Context, hoursBack: Int = 24): IntArray {
         val now = System.currentTimeMillis()

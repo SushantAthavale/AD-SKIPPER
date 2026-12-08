@@ -5,6 +5,8 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.KeyguardManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -42,6 +44,8 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
+    private val isBeta = BuildConfig.FLAVOR == "beta"
+    private var codeGate: View? = null
     private lateinit var count: TextView
     private lateinit var hourlyChart: SkipChartView
     private lateinit var milestoneTimeline: LinearLayout
@@ -106,7 +110,17 @@ class MainActivity : Activity() {
     private fun buildUi() {
         built = true
         setContentView(R.layout.activity_main)
-        showSplash()
+        // Logo splash on first launch, after an update, and on the first open of each day
+        val firstRun = !Prefs.onboarded(this)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val showIntro = firstRun ||
+            Prefs.splashVersion(this) != BuildConfig.VERSION_NAME ||
+            Prefs.splashDay(this) != today
+        if (showIntro) {
+            Prefs.setSplashVersion(this, BuildConfig.VERSION_NAME)
+            Prefs.setSplashDay(this, today)
+            showSplash()
+        }
 
 
         count = findViewById(R.id.count)
@@ -141,6 +155,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         findViewById<MaterialButton>(R.id.btnTrain).setOnClickListener { showTrainingDialog() }
+        findViewById<MaterialButton>(R.id.btnAddPhrase).setOnClickListener { showAddPhraseDialog() }
         findViewById<MaterialButton>(R.id.btnReset).setOnClickListener {
             Prefs.resetCount(this); refresh()
         }
@@ -164,7 +179,28 @@ class MainActivity : Activity() {
             showPage(item.itemId)
             true
         }
+        if (isBeta) findViewById<BottomNavigationView>(R.id.bottomNav).visibility = View.GONE
+        if (!isBeta) findViewById<View>(R.id.betaCard).visibility = View.GONE
         showPage(R.id.navHome)
+
+        findViewById<View>(R.id.btnShareStats).setOnClickListener { shareStats() }
+
+        val shareReport = findViewById<MaterialButton>(R.id.btnShareReport)
+        if (isBeta) {
+            shareReport.visibility = View.VISIBLE
+            shareReport.setOnClickListener { showReportDialog() }
+        }
+        findViewById<MaterialButton>(R.id.btnApplyReport).setOnClickListener {
+            val code = Beta.apply(this, findViewById<EditText>(R.id.reportText).text.toString())
+            if (code == null) {
+                Toast.makeText(this, "That report isn't valid", Toast.LENGTH_SHORT).show()
+            } else {
+                findViewById<EditText>(R.id.reportText).setText("")
+                populateTrain()
+                refresh()
+                Toast.makeText(this, "Report added for $code", Toast.LENGTH_SHORT).show()
+            }
+        }
 
         refresh()
         populateSecurity()
@@ -174,8 +210,10 @@ class MainActivity : Activity() {
 
         window.decorView.postDelayed({
             allowCongrats = true
-            if (!Prefs.onboarded(this)) showOnboarding() else showPendingCongrats()
-        }, 4800)
+            if (!Prefs.onboarded(this)) showOnboarding()
+            else if (isBeta && !Prefs.betaApproved(this)) showCodeGate()
+            else showPendingCongrats()
+        }, if (showIntro) 4800L else 500L)
     }
 
     // First-run guide: modern full-screen overlay, 4 steps
@@ -222,7 +260,7 @@ class MainActivity : Activity() {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     renderOnbStep(3)
                 }
-                else -> finishOnboarding(openApps = true)
+                else -> finishOnboarding(openApps = !isBeta)
             }
         }
         overlay.findViewById<View>(R.id.onbSecondary).setOnClickListener {
@@ -238,16 +276,25 @@ class MainActivity : Activity() {
     private fun renderOnbStep(step: Int, animate: Boolean = true) {
         val overlay = onbOverlay ?: return
         onbStep = step
+        val betaLast = isBeta && step == 3
         overlay.findViewById<TextView>(R.id.onbStep).text = "STEP ${step + 1} OF ${onbTitles.size}"
-        overlay.findViewById<TextView>(R.id.onbTitle).text = onbTitles[step]
-        overlay.findViewById<TextView>(R.id.onbSub).text = onbSubs[step]
+        overlay.findViewById<TextView>(R.id.onbTitle).text = if (betaLast) "You're ready" else onbTitles[step]
+        overlay.findViewById<TextView>(R.id.onbSub).text =
+            if (betaLast) "Enter your beta code on the next screen to start skipping." else onbSubs[step]
+        val access = overlay.findViewById<TextView>(R.id.onbAccess)
+        if (step == 3) {
+            access.visibility = View.VISIBLE
+            pollAccess(overlay, access)
+        } else {
+            access.visibility = View.GONE
+        }
         overlay.findViewById<View>(R.id.onbNameBox).visibility = if (step == 1) View.VISIBLE else View.GONE
         if (step == 1) overlay.findViewById<EditText>(R.id.onbName).setText(Prefs.userId(this))
         overlay.findViewById<TextView>(R.id.onbPrimary).text = when (step) {
             0 -> "Get started"
             1 -> "Continue"
             2 -> "Enable access"
-            else -> "Choose apps"
+            else -> if (isBeta) "Start skipping" else "Choose apps"
         }
         overlay.findViewById<TextView>(R.id.onbSecondary).text = when (step) {
             0 -> "Skip setup"
@@ -285,6 +332,121 @@ class MainActivity : Activity() {
             onbOverlay = null
         }?.start() ?: run { onbOverlay = null }
         if (openApps) findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.navApps
+        if (isBeta) window.decorView.postDelayed({ showCodeGate() }, 260)
+    }
+
+    // Beta flavour: one-time code gate after onboarding / before the app
+    private fun showCodeGate() {
+        if (codeGate != null || Prefs.betaApproved(this)) return
+        val v = layoutInflater.inflate(R.layout.view_beta_code, null)
+        codeGate = v
+        val input = v.findViewById<EditText>(R.id.betaCodeInput)
+        val err = v.findViewById<TextView>(R.id.betaCodeError)
+        v.findViewById<MaterialButton>(R.id.btnBetaGo).setOnClickListener {
+            val code = Beta.normalize(input.text.toString())
+            if (!Beta.valid(code)) {
+                err.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
+            Prefs.setBetaCode(this, code)
+            Prefs.setBetaApproved(this, true)
+            v.animate().alpha(0f).setDuration(220).withEndAction {
+                (v.parent as? ViewGroup)?.removeView(v)
+                codeGate = null
+            }.start()
+            Toast.makeText(this, "Beta code accepted", Toast.LENGTH_SHORT).show()
+            refresh()
+        }
+        findViewById<ViewGroup>(android.R.id.content).addView(v)
+        v.alpha = 0f
+        v.animate().alpha(1f).setDuration(250).start()
+    }
+
+    // Share a shareable image card (falls back to text if rendering fails)
+    private fun shareStats() {
+        try {
+            ShareCard.share(this)
+        } catch (e: Exception) {
+            val labeled = Prefs.labeledCount(this) > 0
+            val text = buildString {
+                append("AD SKIPPER stats\n")
+                append(Prefs.weekCount(this@MainActivity)).append(" ads skipped this week")
+                append(" \u00b7 ").append(Prefs.lifetime(this@MainActivity)).append(" all-time")
+                if (labeled) {
+                    append(" \u00b7 ").append((Prefs.getSuccessRate(this@MainActivity) * 100).toInt()).append("% accuracy")
+                }
+                append("\nNo internet, no tracking \u2014 only skips.")
+            }
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }, "Share stats"))
+        }
+    }
+
+    // Beta flavour: hand the owner a report string (no network - share or copy)
+    private fun showReportDialog() {
+        val text = Beta.report(this, Prefs.betaCode(this))
+        AlertDialog.Builder(this)
+            .setTitle("My activity report")
+            .setMessage(text)
+            .setPositiveButton("Share") { _, _ ->
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }, "Share report"))
+            }
+            .setNegativeButton("Copy") { _, _ ->
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("AD SKIPPER report", text))
+                Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
+    // Stable flavour: whatever testers have reported back
+    private fun renderBetaCodes() {
+        if (!built) return
+        val rows = findViewById<LinearLayout>(R.id.betaCodeRows)
+        rows.removeAllViews()
+        val reports = Prefs.betaReports(this)
+            .entries.sortedByDescending { it.value.substringAfterLast(',').toLongOrNull() ?: 0L }
+        val df = SimpleDateFormat("MMM d", Locale.getDefault())
+        var totalSkips = 0
+        var totalLabels = 0
+        var totalCorrect = 0
+        for ((code, r) in reports) {
+            val p = r.split(",")
+            val skips = p.getOrNull(0)?.toIntOrNull() ?: 0
+            val labels = p.getOrNull(2)?.toIntOrNull() ?: 0
+            val correct = p.getOrNull(3)?.toIntOrNull() ?: 0
+            val ts = p.getOrNull(4)?.toLongOrNull() ?: 0L
+            totalSkips += skips
+            totalLabels += labels
+            totalCorrect += correct
+            val acc = if (labels > 0) " · ${correct * 100 / labels}% accurate" else ""
+            val row = TextView(this).apply {
+                textSize = 13f
+                setPadding(0, dp(7), 0, dp(7))
+                val s = SpannableString("$code  $skips skips$acc · synced ${df.format(Date(ts))}")
+                s.setSpan(ForegroundColorSpan(Color.parseColor("#FF3B30")), 0, code.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text = s
+            }
+            rows.addView(row)
+        }
+        findViewById<TextView>(R.id.betaSummary).text = when {
+            reports.isEmpty() -> "No reports yet"
+            else -> "${reports.size} tester${if (reports.size == 1) "" else "s"} reporting · $totalSkips ads skipped" +
+                if (totalLabels > 0) " · ${totalCorrect * 100 / totalLabels}% accuracy" else ""
+        }
+        if (reports.isEmpty()) {
+            rows.addView(TextView(this).apply {
+                text = "Paste a tester's report below to add them."
+                setTextColor(Color.parseColor("#9A9A9A"))
+                textSize = 12f
+                setPadding(0, dp(6), 0, dp(6))
+            })
+        }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -489,7 +651,12 @@ class MainActivity : Activity() {
 
     private fun appLabel(pkg: String): String = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-    } catch (e: Exception) { pkg.substringAfterLast('.') }
+    } catch (e: Exception) {
+        when {
+            pkg.contains("instagram") -> "Instagram"
+            else -> pkg.split('.').getOrNull(1)?.replaceFirstChar { it.uppercase() } ?: pkg
+        }
+    }
 
     private fun updateGreeting() {
         val id = Prefs.userId(this)
@@ -520,11 +687,16 @@ class MainActivity : Activity() {
     }
 
     private fun populateTrain() {
+        // Re-learn from everything reviewed so far (idempotent, keyed per app)
+        Prefs.learnFromFeedback(this)
+        renderBetaCodes()
+        renderAlerts()
         val samples = Prefs.eventCount(this)
         findViewById<TextView>(R.id.trainSamples).text = samples.toString()
         findViewById<TextView>(R.id.trainAccuracy).text = accuracyText()
         findViewById<View>(R.id.trainEmpty).visibility = if (samples == 0) View.VISIBLE else View.GONE
         findViewById<View>(R.id.btnTrain).visibility = if (samples == 0) View.GONE else View.VISIBLE
+        renderAppBreakdown()
 
         val (week, month, year) = Prefs.milestoneStats(this)
         findViewById<TextView>(R.id.mHistWeek).text = week.toString()
@@ -552,6 +724,16 @@ class MainActivity : Activity() {
             contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
         return enabled.split(':').any { it.equals(expected, true) }
+    }
+
+    // Step 4 of onboarding: show live accessibility status and refresh until it turns on
+    private fun pollAccess(overlay: View, row: TextView) {
+        val on = isAccessibilityEnabled()
+        row.text = if (on) "Accessibility: On" else "Accessibility: Off \u2014 enable AD SKIPPER in Settings"
+        row.setTextColor(Color.parseColor(if (on) "#34C759" else "#FF3B30"))
+        if (!on) overlay.postDelayed({
+            if (onbOverlay === overlay && overlay.parent != null && onbStep == 3) pollAccess(overlay, row)
+        }, 800)
     }
 
     private fun refresh() {
@@ -714,6 +896,88 @@ class MainActivity : Activity() {
         hourlyChart.setData(hourly, hourlyLabels, "Last 24 Hours")
 
         findViewById<TextView>(R.id.homeAccuracy).text = accuracyText()
+    }
+
+    private fun renderAlerts() {
+        if (!built) return
+        val rows = findViewById<LinearLayout>(R.id.alertPhraseRows)
+        rows.removeAllViews()
+        val hits = Prefs.alertHits(this)
+        findViewById<TextView>(R.id.alertSummary).text = if (hits == 0) {
+            "No warnings detected yet"
+        } else {
+            "Detected $hits time${if (hits == 1) "" else "s"} \u00b7 snoozes auto-resume"
+        }
+        for (phrase in Prefs.alertPhrases(this)) {
+            rows.addView(TextView(this).apply {
+                text = "\u2022 $phrase"
+                textSize = 13f
+                setTextColor(Color.parseColor("#9A9A9A"))
+                setPadding(0, dp(5), 0, dp(5))
+                setOnClickListener {
+                    Prefs.setAlertPhrases(this@MainActivity, Prefs.alertPhrases(this@MainActivity) - phrase)
+                    Toast.makeText(this@MainActivity, "Phrase removed", Toast.LENGTH_SHORT).show()
+                    renderAlerts()
+                }
+            })
+        }
+        val sw = findViewById<MaterialSwitch>(R.id.alertSwitch)
+        sw.isChecked = Prefs.alertAutoSnooze(this)
+        sw.setOnCheckedChangeListener { _, v -> Prefs.setAlertAutoSnooze(this, v) }
+    }
+
+    private fun showAddPhraseDialog() {
+        val input = EditText(this).apply {
+            hint = "e.g. accessibility detected"
+            setSingleLine()
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Add warning phrase")
+            .setView(input)
+            .setPositiveButton("Add") { _, _ ->
+                val p = input.text.toString().trim().lowercase()
+                if (p.length < 3) {
+                    Toast.makeText(this, "Phrase too short", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                Prefs.setAlertPhrases(this, (Prefs.alertPhrases(this) + p).distinct())
+                renderAlerts()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun renderAppBreakdown() {
+        val card = findViewById<View>(R.id.appBreakdownCard)
+        val rows = findViewById<LinearLayout>(R.id.appBreakdownRows)
+        rows.removeAllViews()
+        val skips = Prefs.appSkips(this)
+        if (skips.isEmpty()) {
+            card.visibility = View.GONE
+            return
+        }
+        card.visibility = View.VISIBLE
+        val byPkg = HashMap<String, Pair<Int, Int>>()
+        for (e in Prefs.getRecentEvents(this, 200)) {
+            if (e.userLabel == -1) continue
+            val p = e.pkg ?: Prefs.DEFAULT_PKG
+            val cur = byPkg[p] ?: (0 to 0)
+            byPkg[p] = (cur.first + if (e.userLabel == 1) 1 else 0) to (cur.second + 1)
+        }
+        for ((pkg, n) in skips.entries.sortedByDescending { it.value }) {
+            val (correct, labels) = byPkg[pkg] ?: (0 to 0)
+            val acc = if (labels > 0) " \u00b7 ${correct * 100 / labels}% accurate" else ""
+            val name = appLabel(pkg)
+            val s = SpannableString("$name  $n ${if (n == 1) "skip" else "skips"}$acc")
+            s.setSpan(ForegroundColorSpan(Color.parseColor("#FFFFFF")), 0, name.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            s.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, name.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            rows.addView(TextView(this).apply {
+                textSize = 13f
+                setTextColor(Color.parseColor("#9A9A9A"))
+                setPadding(0, dp(7), 0, dp(7))
+                text = s
+            })
+        }
     }
 
     private fun accuracyText(): String {

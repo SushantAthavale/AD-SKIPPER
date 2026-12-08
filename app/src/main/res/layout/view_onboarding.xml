@@ -61,6 +61,15 @@
             android:textColor="@color/text_muted"
             android:textSize="15sp" />
 
+        <TextView
+            android:id="@+id/onbAccess"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/onbNameBox"
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
