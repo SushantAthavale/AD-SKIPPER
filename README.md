@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.png" alt="AD SKIPPER logo" width="132" height="132">
+
 # AD SKIPPER
 
 ### The Android ad skipper that learns, not guesses.
@@ -13,6 +15,22 @@ AD SKIPPER watches the apps you already use, finds **Skip**, **Ad**, and **Spons
 and taps them for you. It learns from your reviews, stays on your phone, and never sends data anywhere.
 
 </div>
+
+---
+
+## Download
+
+[![Download latest](https://img.shields.io/badge/Download-Latest%20Version%20%E2%86%92-FF3B30?style=for-the-badge&logo=github)](#released-versions)
+
+All builds are signed APKs you can install directly (enable "Install unknown apps" for your browser/file manager).
+
+### Released versions
+
+| Version | Date | Stable | Beta | Notes |
+|:--|:--|:--|:--|:--|
+| **v2.0.0** | 2026-12-08 | [AD-SKIPPER-2.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.0.0/AD-SKIPPER-2.0-stable.apk) | [AD-SKIPPER-2.0-beta.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.0.0/AD-SKIPPER-2.0-beta.apk) | First public release |
+
+See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SKIPPER/releases).
 
 ---
 
