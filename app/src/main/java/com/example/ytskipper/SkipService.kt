@@ -29,10 +29,13 @@ class SkipService : AccessibilityService() {
         const val MAX_LABEL_LENGTH = 32
         const val JITTER_MS = 120L
         const val COUNTDOWN_MAX_SECONDS = 10
+        const val COUNTDOWN_DEADLINE_MS = 15_000L
         const val ACTION_PAUSE = "com.example.ytskipper.action.PAUSE"
         const val ACTION_RESUME = "com.example.ytskipper.action.RESUME"
         const val ACTION_SNOOZE = "com.example.ytskipper.action.SNOOZE"
         const val ACTION_STOP = "com.example.ytskipper.action.STOP"
+        const val ACTION_ALERT_MISS = "com.example.ytskipper.action.ALERT_MISS"
+        const val EXTRA_PHRASE = "phrase"
         const val EXTRA_MINUTES = "minutes"
         const val ALERT_ID = 901
         const val ALERT_CHANNEL = "alerts_v2"
@@ -102,6 +105,15 @@ class SkipService : AccessibilityService() {
                 Prefs.clearSnooze(this)
                 Prefs.setAlertSnooze(this, false)
                 Prefs.setEnabled(this, false)
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ALERT_ID)
+                updateStatus()
+            }
+            ACTION_ALERT_MISS -> {
+                // "Not a warning": remember the phrase was a false alarm and resume
+                intent.getStringExtra(EXTRA_PHRASE)?.let { Prefs.muteAlertPhrase(this, it) }
+                Prefs.clearSnooze(this)
+                Prefs.setAlertSnooze(this, false)
+                Prefs.setEnabled(this, true)
                 (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ALERT_ID)
                 updateStatus()
             }
@@ -232,10 +244,13 @@ class SkipService : AccessibilityService() {
         // Whole-phrase matching keeps ordinary app text from tripping the brake.
         val hay = " " + raw.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim() + " "
         if (hay.length < 10) return
+        val muted = Prefs.alertMuted(this)
+        fun mutedPhrase(p: String) =
+            p.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim() in muted
         val phrase = Prefs.alertPhrases(this).firstOrNull { p ->
             val n = p.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
-            n.isNotEmpty() && hay.contains(" $n ")
-        } ?: learnWarning(hay) ?: return
+            n.isNotEmpty() && !mutedPhrase(p) && hay.contains(" $n ")
+        } ?: learnWarning(hay, muted) ?: return
         lastAlertFire = now
         Prefs.bumpAlertHits(this)
         Prefs.setAlertSnooze(this, true)
@@ -249,11 +264,12 @@ class SkipService : AccessibilityService() {
     private val warningCue = Regex("\\b(accessibility|screen access|screen reader)\\b")
     private val warningAct = Regex("\\b(turn off|disable|switch off|stop|warning|privacy|limited)\\b")
 
-    private fun learnWarning(hay: String): String? {
+    private fun learnWarning(hay: String, muted: Set<String> = emptySet()): String? {
         if (hay.length !in 12..160) return null
         if (!warningCue.containsMatchIn(hay) || !warningAct.containsMatchIn(hay)) return null
         val list = Prefs.alertPhrases(this)
         val p = hay.trim()
+        if (p in muted) return null
         if (list.any { it.contains(p) || p.contains(it) }) return null
         if (list.size >= MAX_ALERT_PHRASES) return null
         Prefs.setAlertPhrases(this, list + p)
@@ -290,7 +306,13 @@ class SkipService : AccessibilityService() {
             .setAutoCancel(true)
             .addAction(0, "5m", actionIntent(ACTION_SNOOZE, 2, 5))
             .addAction(0, "15m", actionIntent(ACTION_SNOOZE, 3, 15))
-            .addAction(0, "1h", actionIntent(ACTION_SNOOZE, 4, 60))
+            .addAction(0, "Not a warning", PendingIntent.getService(
+                this, 5,
+                Intent(this, SkipService::class.java)
+                    .setAction(ACTION_ALERT_MISS)
+                    .putExtra(EXTRA_PHRASE, phrase),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            ))
         if (Build.VERSION.SDK_INT < 26) {
             builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
                 .setVibrate(ALERT_VIBRATION)
@@ -357,33 +379,51 @@ class SkipService : AccessibilityService() {
 
         pending = true
         lastEventTime.set(SystemClock.elapsedRealtime())
-        handler.postDelayed({
-            try {
-                val r = rootInActiveWindow
-                val fresh = if (r != null && r.packageName?.toString() == pkg) findSkip(r, pkg) else null
-                if (fresh != null && clickNode(fresh, pkg)) {
-                    recentClicks.addLast(SystemClock.elapsedRealtime())
-                    Prefs.addCount(this)
-                    Prefs.bumpAppSkip(this, pkg)
-                    updateStatus()
-                    val fid = fresh.viewIdResourceName?.let { it.substringAfterLast("/") }
-                    Prefs.autoLearn(
-                        this, pkg, fid,
-                        fresh.text?.toString() ?: fresh.contentDescription?.toString()
-                    )
-                    Prefs.recordEvent(
-                        this, fid, fresh.text?.toString(), fresh.contentDescription?.toString(),
-                        isCountdown, true, pkg
-                    )
-                    log("Clicked skip ($pkg, countdown=$isCountdown)")
-                } else {
-                    // Detected but could not click - worth reviewing/training
-                    Prefs.recordEvent(this, viewId, text, contentDesc, isCountdown, false, pkg)
+        val deadline = SystemClock.elapsedRealtime() + COUNTDOWN_DEADLINE_MS
+        val attempt = object : Runnable {
+            override fun run() {
+                var retry = false
+                try {
+                    val r = rootInActiveWindow
+                    val fresh = if (r != null && r.packageName?.toString() == pkg) findSkip(r, pkg) else null
+                    if (fresh == null) {
+                        Prefs.recordEvent(this@SkipService, viewId, text, contentDesc, isCountdown, false, pkg)
+                        return
+                    }
+                    // Countdown-aware: if the button is still counting down, wait for it
+                    // to reach zero instead of tapping early and silently missing.
+                    val left = if (isCountdownButton(fresh)) parseCountdownSeconds(fresh) else null
+                    if (left != null && left > 0 && SystemClock.elapsedRealtime() < deadline) {
+                        val step = (left * 1000L).coerceAtMost(2000L) + (0..JITTER_MS).random()
+                        handler.postDelayed(this, step)
+                        retry = true
+                        return
+                    }
+                    if (clickNode(fresh, pkg)) {
+                        recentClicks.addLast(SystemClock.elapsedRealtime())
+                        Prefs.addCount(this@SkipService)
+                        Prefs.bumpAppSkip(this@SkipService, pkg)
+                        updateStatus()
+                        val fid = fresh.viewIdResourceName?.let { it.substringAfterLast("/") }
+                        Prefs.autoLearn(
+                            this@SkipService, pkg, fid,
+                            fresh.text?.toString() ?: fresh.contentDescription?.toString()
+                        )
+                        Prefs.recordEvent(
+                            this@SkipService, fid, fresh.text?.toString(), fresh.contentDescription?.toString(),
+                            isCountdown, true, pkg
+                        )
+                        log("Clicked skip ($pkg, countdown=$isCountdown)")
+                    } else {
+                        // Detected but could not click - worth reviewing/training
+                        Prefs.recordEvent(this@SkipService, viewId, text, contentDesc, isCountdown, false, pkg)
+                    }
+                } finally {
+                    if (!retry) handler.postDelayed({ pending = false }, 700)
                 }
-            } finally {
-                handler.postDelayed({ pending = false }, 700)
             }
-        }, wait)
+        }
+        handler.postDelayed(attempt, wait)
     }
 
     private fun rateLimited(): Boolean {
@@ -397,19 +437,24 @@ class SkipService : AccessibilityService() {
         if (id != null && (id in baseSkipViewIds || id in Prefs.learnedFor(this, pkg))) return true
         val label = (node.text ?: node.contentDescription)?.toString()?.trim()?.lowercase()
             ?: return false
-        return label in Prefs.learnedLabelsFor(this, pkg)
+        if (label in Prefs.learnedLabelsFor(this, pkg)) return true
+        // Seen working in >=2 skips somewhere: fast path for labels learned elsewhere
+        return Prefs.globalLabelCount(this, label) >= 2
     }
 
-    private fun isCountdownButton(node: AccessibilityNodeInfo): Boolean {
-        val text = (node.text ?: node.contentDescription)?.toString().orEmpty().lowercase()
-        return text.matches(Regex("skip\\s+in\\s+\\d+")) || text.matches(Regex("skip\\s+\\d+"))
-    }
+    private fun isCountdownButton(node: AccessibilityNodeInfo): Boolean =
+        parseCountdownSeconds(node) != null
 
     private fun parseCountdownSeconds(node: AccessibilityNodeInfo): Int? {
         val text = (node.text ?: node.contentDescription)?.toString().orEmpty().lowercase()
-        val match = Regex("skip\\s+in\\s+(\\d+)", RegexOption.IGNORE_CASE).find(text)
-            ?: Regex("skip\\s+(\\d+)", RegexOption.IGNORE_CASE).find(text)
-        return match?.groupValues?.get(1)?.toIntOrNull()
+        if (text.isEmpty() || text.length > MAX_LABEL_LENGTH) return null
+        val hasSkip = text.contains("skip") || Regex("\\bad\\b").containsMatchIn(text)
+        if (!hasSkip) return null
+        val m = Regex("skip[^0-9]{0,10}(\\d{1,2})").find(text)
+            ?: Regex("(\\d{1,2})\\s*s(ec|econds?)?\\b").find(text)
+            ?: Regex("\\((\\d{1,2})\\)").find(text)
+        val n = m?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        return n.takeIf { it in 1..COUNTDOWN_MAX_SECONDS }
     }
 
     private fun isSkipLabel(n: AccessibilityNodeInfo): Boolean {
@@ -432,6 +477,18 @@ class SkipService : AccessibilityService() {
         // 2. Labels learned from user feedback (works for any app)
         val blockedLabels = Prefs.blockedLabelsFor(this, pkg)
         for (lbl in Prefs.learnedLabelsFor(this, pkg)) {
+            if (lbl in blockedLabels) continue
+            root.findAccessibilityNodeInfosByText(lbl)
+                ?.firstOrNull {
+                    it.isVisibleToUser && !it.isPassword && it.packageName?.toString() == pkg &&
+                        (it.text?.toString()?.trim()?.equals(lbl, true) == true ||
+                            it.contentDescription?.toString()?.trim()?.equals(lbl, true) == true)
+                }
+                ?.let { return it }
+        }
+        // 2b. Global label library: labels that worked in other apps, most-used first.
+        // Per-app labels above still take priority.
+        for (lbl in Prefs.globalLabels(this)) {
             if (lbl in blockedLabels) continue
             root.findAccessibilityNodeInfosByText(lbl)
                 ?.firstOrNull {

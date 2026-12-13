@@ -17,6 +17,7 @@ object Prefs {
     private val eventsType: Type = object : TypeToken<ArrayList<TrainEvent>>() {}.type
     private val strSetType: Type = object : TypeToken<MutableSet<String>>() {}.type
     private val mapSetType: Type = object : TypeToken<MutableMap<String, MutableSet<String>>>() {}.type
+    private val intMapType: Type = object : TypeToken<MutableMap<String, Int>>() {}.type
 
     fun enabled(c: Context) = sp(c).getBoolean("enabled", true)
     fun setEnabled(c: Context, v: Boolean) = sp(c).edit().putBoolean("enabled", v).apply()
@@ -65,6 +66,25 @@ object Prefs {
 
     fun setAlertPhrases(c: Context, v: List<String>) =
         sp(c).edit().putString("alert_phrases", gson.toJson(v)).apply()
+
+    // Phrases the user rejected via "Not a warning" - never brake on these again
+    fun alertMuted(c: Context): Set<String> {
+        val json = sp(c).getString("alert_muted", null) ?: return emptySet()
+        return try {
+            gson.fromJson<MutableSet<String>>(json, strSetType) ?: emptySet()
+        } catch (e: Exception) {
+            emptySet()
+        }
+    }
+
+    fun muteAlertPhrase(c: Context, phrase: String) {
+        val key = phrase.trim().lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+        if (key.isEmpty()) return
+        val s = alertMuted(c).toMutableSet()
+        s.add(key)
+        val capped: Set<String> = s.toList().takeLast(30).toSet()
+        sp(c).edit().putString("alert_muted", gson.toJson(capped)).apply()
+    }
 
     fun alertAutoSnooze(c: Context) = sp(c).getBoolean("alert_auto_snooze", true)
     fun setAlertAutoSnooze(c: Context, v: Boolean) = sp(c).edit().putBoolean("alert_auto_snooze", v).apply()
@@ -213,6 +233,37 @@ object Prefs {
     fun blockedLabelsFor(c: Context, pkg: String): Set<String> =
         labelMap(c, "blocked_labels_v2")[pkg] ?: emptySet()
 
+    // Global label library: labels that worked in any app, hits counted across packages.
+    // Per-app learned labels are always searched first; this only seeds new apps.
+    private fun globalMap(c: Context): MutableMap<String, Int> {
+        val json = sp(c).getString("label_library", null) ?: return mutableMapOf()
+        return try {
+            gson.fromJson<MutableMap<String, Int>>(json, intMapType) ?: mutableMapOf()
+        } catch (e: Exception) {
+            mutableMapOf()
+        }
+    }
+
+    private fun saveGlobalMap(c: Context, m: Map<String, Int>) =
+        sp(c).edit().putString("label_library", gson.toJson(m)).apply()
+
+    fun globalLabels(c: Context): List<String> =
+        globalMap(c).entries.sortedByDescending { it.value }.map { it.key }.take(20)
+
+    fun globalLabelCount(c: Context, label: String): Int = globalMap(c)[label] ?: 0
+
+    fun bumpGlobalLabel(c: Context, label: String?) {
+        val l = normLabel(label) ?: return
+        val m = globalMap(c)
+        m[l] = (m[l] ?: 0) + 1
+        if (m.size > 100) {
+            val top = m.entries.sortedByDescending { it.value }.take(100).associate { it.key to it.value }
+            m.clear()
+            m.putAll(top)
+        }
+        saveGlobalMap(c, m)
+    }
+
     fun allLearned(c: Context): Map<String, Set<String>> = learnedMap(c)
 
     fun mergeLearned(c: Context, incoming: Map<String, Set<String>>) {
@@ -238,9 +289,10 @@ object Prefs {
             learned.getOrPut(pkg) { mutableSetOf() }.add(id)
         ) changed = true
         val lbl = normLabel(label)
-        if (lbl != null && lbl !in blockedLabels[pkg].orEmpty() &&
-            learnedLabels.getOrPut(pkg) { mutableSetOf() }.add(lbl)
-        ) changed = true
+        if (lbl != null && lbl !in blockedLabels[pkg].orEmpty()) {
+            if (learnedLabels.getOrPut(pkg) { mutableSetOf() }.add(lbl)) changed = true
+            bumpGlobalLabel(c, lbl)
+        }
         if (!changed) return
         cap(learned)
         cap(learnedLabels)
@@ -266,6 +318,7 @@ object Prefs {
                     // Learn text patterns so the same button is found in any app
                     labels.forEach { learnedLabels.getOrPut(pkg) { mutableSetOf() }.add(it) }
                     labels.forEach { blockedLabels[pkg]?.remove(it) }
+                    labels.forEach { bumpGlobalLabel(c, it) }
                 }
                 0 -> {
                     id?.let {

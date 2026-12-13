@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](#)
 [![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?logo=kotlin&logoColor=white)](#)
-[![Version](https://img.shields.io/badge/version-2.1-FF3B30)](#)
+[![Version](https://img.shields.io/badge/version-2.2-FF3B30)](#)
 [![No Internet](https://img.shields.io/badge/Internet-permission%20not%20requested-34C759)](#privacy)
 
 AD SKIPPER watches the apps you already use, finds **Skip**, **Ad**, and **Sponsored** controls on screen,
@@ -28,6 +28,7 @@ All builds are signed APKs you can install directly (enable "Install unknown app
 
 | Version | Date | Download | Notes |
 |:--|:--|:--|:--|
+| **v2.2.0** | 2026-12-13 | [AD-SKIPPER-2.2-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.2.0/AD-SKIPPER-2.2-stable.apk) | Countdown-aware tapping, cross-app label library, alert correction |
 | **v2.1.0** | 2026-12-13 | [AD-SKIPPER-2.1-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.1.0/AD-SKIPPER-2.1-stable.apk) | Automatic training, Home pause/snooze, app search |
 | v2.0.0 | 2026-12-08 | [AD-SKIPPER-2.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.0.0/AD-SKIPPER-2.0-stable.apk) | First public release |
 | v1.9.0 | 2026-12-08 | [AD-SKIPPER-1.9-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v1.9.0/AD-SKIPPER-1.9-stable.apk) | Previous stable |
@@ -55,7 +56,9 @@ See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SK
 
 ### Core
 - Automatic skip-button detection
+- Countdown-aware tapping (waits for "Skip in N" to hit zero)
 - Self-training view IDs + text labels per app
+- Cross-app label library shared between apps
 - Pause / resume + snooze from Home
 - Milestone tracking and history
 - Per-app skip breakdown
@@ -68,6 +71,7 @@ See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SK
 - Daily / update launch splash
 - Shareable stats card (image export)
 - Security stand-down with alert notification
+- One-tap "Not a warning" alert correction
 - "Missed ad" / "Wrong click" feedback
 - Lightweight status notification
 - Dark and Whiteout themes
