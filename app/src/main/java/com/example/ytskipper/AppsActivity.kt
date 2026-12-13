@@ -61,7 +61,7 @@ class AppsActivity : Activity() {
         root.addView(back)
 
         root.addView(TextView(this).apply {
-            text = "Learned apps"
+            text = "Trained apps"
             textSize = 24f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
@@ -120,7 +120,7 @@ class AppsActivity : Activity() {
                 text = when (mode) {
                     "active" -> "Active"
                     "off" -> "Off"
-                    else -> "Learn"
+                    else -> "Train"
                 }
                 textSize = 12f
                 setTextColor(

@@ -150,7 +150,8 @@ object ShareCard {
         val chart = RectF(72f, 640f, W - 72f, 1060f)
         card(c, chart, 40f)
         draw(c, "Last 7 days", 112f, 706f, 30f, muted, sans, Paint.Align.LEFT)
-        draw(c, "${format(days.sum())} skips", 968f, 706f, 30f, ink, medium, Paint.Align.RIGHT)
+        val weekTotal = days.sum()
+        draw(c, "${format(weekTotal)} ${if (weekTotal == 1) "skip" else "skips"}", 968f, 706f, 30f, ink, medium, Paint.Align.RIGHT)
 
         val maxDay = (days.maxOrNull() ?: 0).coerceAtLeast(1)
         val barW = 72f

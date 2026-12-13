@@ -79,6 +79,8 @@ object Prefs {
     fun setOldTheme(c: Context, v: Boolean) = sp(c).edit().putBoolean("old_theme", v).apply()
     fun onboarded(c: Context) = sp(c).getBoolean("onboarded", false)
     fun setOnboarded(c: Context, v: Boolean) = sp(c).edit().putBoolean("onboarded", v).apply()
+    fun onbStep(c: Context) = sp(c).getInt("onb_step", 0).coerceIn(0, 3)
+    fun setOnbStep(c: Context, v: Int) = sp(c).edit().putInt("onb_step", v).apply()
     fun splashVersion(c: Context) = sp(c).getString("splash_version", "") ?: ""
     fun setSplashVersion(c: Context, v: String) = sp(c).edit().putString("splash_version", v).apply()
     fun splashDay(c: Context) = sp(c).getString("splash_day", "") ?: ""
@@ -354,6 +356,22 @@ object Prefs {
         val now = System.currentTimeMillis()
         return if (stored > 0 && now < stored + TimeUnit.DAYS.toMillis(7))
             sp(c).getInt("week_count", 0).coerceAtLeast(0) else 0
+    }
+
+    fun todayCount(c: Context): Int {
+        val json = sp(c).getString("timestamps", "[]") ?: "[]"
+        val list = try {
+            gson.fromJson(json, timestampsType) as List<Long>
+        } catch (e: Exception) {
+            return 0
+        }
+        val start = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return list.count { it >= start }
     }
 
     // --- Milestone history: entries encoded "timestamp:step" ---

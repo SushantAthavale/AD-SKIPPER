@@ -22,8 +22,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.Editable
 import android.text.Spannable
 import android.text.SpannableString
+import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.util.Base64
 import android.util.Log
@@ -34,10 +36,12 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.webkit.WebView
+import android.widget.BaseAdapter
+import android.widget.CheckedTextView
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ArrayAdapter
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -65,6 +69,9 @@ class MainActivity : Activity() {
     private lateinit var hourlyChart: SkipChartView
     private lateinit var milestoneTimeline: LinearLayout
     private lateinit var cycleLabel: TextView
+    private lateinit var controlStatus: TextView
+    private lateinit var btnPause: MaterialButton
+    private lateinit var btnSnooze: MaterialButton
     private var congratsOverlay: View? = null
     private var allowCongrats = false
     private lateinit var enabledSwitch: MaterialSwitch
@@ -237,6 +244,30 @@ class MainActivity : Activity() {
         hourlyChart = findViewById(R.id.hourlyChart)
         milestoneTimeline = findViewById(R.id.milestoneTimeline)
         cycleLabel = findViewById(R.id.cycleLabel)
+        controlStatus = findViewById(R.id.controlStatus)
+        btnPause = findViewById(R.id.btnPause)
+        btnSnooze = findViewById(R.id.btnSnooze)
+        btnPause.setOnClickListener {
+            val on = Prefs.enabled(this)
+            Prefs.setEnabled(this, !on)
+            if (!on) {
+                Prefs.clearSnooze(this)
+                Prefs.setAlertSnooze(this, false)
+            }
+            sendService(if (on) SkipService.ACTION_PAUSE else SkipService.ACTION_RESUME)
+            renderControl()
+        }
+        btnSnooze.setOnClickListener {
+            if (Prefs.isSnoozed(this)) {
+                Prefs.clearSnooze(this)
+                Prefs.setAlertSnooze(this, false)
+                sendService(SkipService.ACTION_RESUME)
+            } else {
+                Prefs.setSnooze(this, System.currentTimeMillis() + 60 * 60_000L)
+                sendService(SkipService.ACTION_SNOOZE, 60)
+            }
+            renderControl()
+        }
         val themeGroup = findViewById<MaterialButtonToggleGroup>(R.id.themeGroup)
         themeGroup.check(if (Prefs.oldTheme(this)) R.id.btnThemeOld else R.id.btnThemeCurrent)
         run {
@@ -288,7 +319,6 @@ class MainActivity : Activity() {
         findViewById<MaterialButton>(R.id.btnAccessibility).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        findViewById<MaterialButton>(R.id.btnTrain).setOnClickListener { showTrainingDialog() }
         findViewById<MaterialButton>(R.id.btnAddPhrase).setOnClickListener { showAddPhraseDialog() }
         findViewById<MaterialButton>(R.id.btnReportMiss).setOnClickListener { reportMissedAd() }
         findViewById<MaterialButton>(R.id.btnReportWrong).setOnClickListener { reportWrongClick() }
@@ -398,7 +428,7 @@ class MainActivity : Activity() {
         "Choose your apps"
     )
     private val onbSubs = arrayOf(
-        "Ad Skipper taps the skip button for you — automatically, in the apps you choose. It can also skip Instagram and WhatsApp Status ads, and learn ad labels in a few social apps.\n\nNo internet. No tracking. WhatsApp messages are never read or stored.",
+        "Ad Skipper taps the skip button for you — automatically, in the apps you choose. It can also skip Instagram and WhatsApp Status ads, and train on ad labels in a few social apps.\n\nNo internet. No tracking. WhatsApp messages are never read or stored.",
         "Shown on your home screen. You can change it later in Settings.",
         "Ad Skipper needs Accessibility access to find Skip buttons and small “Ad” labels in Instagram and WhatsApp Status. WhatsApp messages are never read or stored. Your screen never leaves the device.",
         "Pick where ads should be skipped. YouTube is already selected — add more anytime."
@@ -429,7 +459,9 @@ class MainActivity : Activity() {
                     renderOnbStep(2)
                 }
                 2 -> {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    if (!isAccessibilityEnabled()) {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
                     renderOnbStep(3)
                 }
                 else -> finishOnboarding(openApps = !isBeta)
@@ -440,7 +472,7 @@ class MainActivity : Activity() {
         }
 
         findViewById<ViewGroup>(android.R.id.content).addView(overlay)
-        renderOnbStep(0, animate = false)
+        renderOnbStep(Prefs.onbStep(this), animate = false)
         overlay.alpha = 0f
         overlay.animate().alpha(1f).setDuration(300).start()
     }
@@ -448,13 +480,14 @@ class MainActivity : Activity() {
     private fun renderOnbStep(step: Int, animate: Boolean = true) {
         val overlay = onbOverlay ?: return
         onbStep = step
+        Prefs.setOnbStep(this, step)
         val betaLast = isBeta && step == 3
         overlay.findViewById<TextView>(R.id.onbStep).text = "Step ${step + 1} of ${onbTitles.size}"
         overlay.findViewById<TextView>(R.id.onbTitle).text = if (betaLast) "You're ready" else onbTitles[step]
         overlay.findViewById<TextView>(R.id.onbSub).text =
             if (betaLast) "Enter your beta code on the next screen to start skipping." else onbSubs[step]
         val access = overlay.findViewById<TextView>(R.id.onbAccess)
-        if (step == 3) {
+        if (step == 2 || step == 3) {
             access.visibility = View.VISIBLE
             pollAccess(overlay, access)
         } else {
@@ -465,7 +498,7 @@ class MainActivity : Activity() {
         overlay.findViewById<TextView>(R.id.onbPrimary).text = when (step) {
             0 -> "Get started"
             1 -> "Continue"
-            2 -> "Enable access"
+            2 -> if (isAccessibilityEnabled()) "Continue" else "Enable access"
             else -> if (isBeta) "Start skipping" else "Choose apps"
         }
         overlay.findViewById<TextView>(R.id.onbSecondary).text = when (step) {
@@ -499,6 +532,7 @@ class MainActivity : Activity() {
 
     private fun finishOnboarding(openApps: Boolean) {
         Prefs.setOnboarded(this, true)
+        Prefs.setOnbStep(this, 0)
         onbOverlay?.animate()?.alpha(0f)?.setDuration(220)?.withEndAction {
             (onbOverlay?.parent as? ViewGroup)?.removeView(onbOverlay)
             onbOverlay = null
@@ -607,7 +641,7 @@ class MainActivity : Activity() {
             val acc = if (labels > 0) " · ${correct * 100 / labels}% accurate" else ""
             val extra = buildString {
                 if (waSeen > 0) append(" · WA $waSeen")
-                if (learnReviews > 0) append(" · $learnReviews learned")
+                if (learnReviews > 0) append(" · $learnReviews trained")
             }
             val row = TextView(this).apply {
                 textSize = 13f
@@ -811,7 +845,7 @@ class MainActivity : Activity() {
         val enabled = Prefs.apps(this)
         val candidates = pm.queryIntentActivities(intent, 0)
             .mapNotNull { it.activityInfo?.applicationInfo }
-            .filter { it.packageName != packageName && it.packageName !in enabled }
+            .filter { !it.packageName.startsWith(packageName) && it.packageName !in enabled }
             .distinctBy { it.packageName }
             .sortedBy { pm.getApplicationLabel(it).toString().lowercase() }
 
@@ -820,13 +854,78 @@ class MainActivity : Activity() {
             return
         }
 
-        val labels = candidates.map { pm.getApplicationLabel(it).toString() }.toTypedArray()
-        val checked = BooleanArray(candidates.size)
+        val checked = HashSet<String>()
+        var shown = candidates
+        val list = ListView(this).apply { choiceMode = ListView.CHOICE_MODE_MULTIPLE }
+        val adapter = object : BaseAdapter() {
+            override fun getCount(): Int = shown.size
+            override fun getItem(position: Int): Any = shown[position]
+            override fun getItemId(position: Int): Long = shown[position].packageName.hashCode().toLong()
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+                val tv = (convertView ?: layoutInflater.inflate(
+                    android.R.layout.simple_list_item_multiple_choice, parent, false
+                )) as CheckedTextView
+                val ai = shown[position]
+                val icon = ai.loadIcon(pm)
+                icon.setBounds(0, 0, dp(28), dp(28))
+                tv.text = pm.getApplicationLabel(ai)
+                tv.setCompoundDrawables(icon, null, null, null)
+                tv.compoundDrawablePadding = dp(14)
+                tv.setPadding(dp(16), dp(4), dp(16), dp(4))
+                return tv
+            }
+        }
+        list.adapter = adapter
+
+        fun renderList() {
+            adapter.notifyDataSetChanged()
+            for (i in shown.indices) list.setItemChecked(i, checked.contains(shown[i].packageName))
+        }
+
+        list.setOnItemClickListener { _, _, pos, _ ->
+            val pkg = shown[pos].packageName
+            if (!checked.add(pkg)) checked.remove(pkg)
+            list.setItemChecked(pos, checked.contains(pkg))
+        }
+
+        val search = EditText(this).apply {
+            hint = "Search apps"
+            setSingleLine(true)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(getColor(R.color.surface))
+                setStroke(dp(1), getColor(R.color.divider))
+            }
+        }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val q = s?.toString()?.trim().orEmpty()
+                shown = if (q.isEmpty()) candidates
+                else candidates.filter {
+                    pm.getApplicationLabel(it).toString().contains(q, ignoreCase = true)
+                }
+                renderList()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        renderList()
+
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), 0)
+            addView(search)
+            addView(list, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(360)
+            ).apply { topMargin = dp(8) })
+        }
+
         AlertDialog.Builder(this)
             .setTitle("Add apps")
-            .setMultiChoiceItems(labels, checked) { _, i, v -> checked[i] = v }
+            .setView(view)
             .setPositiveButton("Add") { _, _ ->
-                for (i in candidates.indices) if (checked[i]) Prefs.addApp(this, candidates[i].packageName)
+                for (pkg in checked) Prefs.addApp(this, pkg)
                 populateApps()
             }
             .setNegativeButton("Cancel", null)
@@ -860,7 +959,7 @@ class MainActivity : Activity() {
         val parts = mutableListOf<String>()
         when {
             active > 0 -> parts += "Agent active in $active app" + if (active == 1) "" else "s"
-            learning > 0 -> parts += "Agent learning in $learning app" + if (learning == 1) "" else "s"
+            learning > 0 -> parts += "Agent training in $learning app" + if (learning == 1) "" else "s"
         }
         if (Prefs.labeledCount(this) > 0) {
             parts += "${Math.round(Prefs.getSuccessRate(this) * 100)}% accuracy"
@@ -909,11 +1008,6 @@ class MainActivity : Activity() {
         renderBetaCodes()
         renderAlerts()
         renderPerformance()
-        val samples = Prefs.eventCount(this)
-        findViewById<TextView>(R.id.trainSamples).text = samples.toString()
-        findViewById<TextView>(R.id.trainAccuracy).text = accuracyText()
-        findViewById<View>(R.id.trainEmpty).visibility = if (samples == 0) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.btnTrain).visibility = if (samples == 0) View.GONE else View.VISIBLE
         renderAppBreakdown()
 
         val (week, month, year) = Prefs.milestoneStats(this)
@@ -975,9 +1069,39 @@ class MainActivity : Activity() {
         val on = isAccessibilityEnabled()
         row.text = if (on) "Accessibility: On" else "Accessibility: Off \u2014 enable Ad Skipper in Settings"
         row.setTextColor(getColor(if (on) R.color.good else R.color.red))
+        if (onbStep == 2) {
+            overlay.findViewById<TextView>(R.id.onbPrimary).text =
+                if (on) "Continue" else "Enable access"
+        }
         if (!on) overlay.postDelayed({
-            if (onbOverlay === overlay && overlay.parent != null && onbStep == 3) pollAccess(overlay, row)
+            if (onbOverlay === overlay && overlay.parent != null &&
+                (onbStep == 2 || onbStep == 3)
+            ) pollAccess(overlay, row)
         }, 800)
+    }
+
+    private fun sendService(action: String, minutes: Int = 0) {
+        try {
+            startService(Intent(this, SkipService::class.java).setAction(action).apply {
+                if (minutes > 0) putExtra(SkipService.EXTRA_MINUTES, minutes)
+            })
+        } catch (e: Exception) {
+            Toast.makeText(this, "Accessibility service is off", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun renderControl() {
+        if (!::controlStatus.isInitialized) return
+        val on = Prefs.enabled(this)
+        val snoozed = Prefs.isSnoozed(this)
+        controlStatus.text = when {
+            snoozed -> "Snoozed \u00b7 ${Prefs.snoozeMinutesLeft(this)} min left"
+            !on -> "Skipping is off"
+            else -> "Skipping on"
+        }
+        btnPause.text = if (on) "Pause" else "Resume"
+        btnSnooze.visibility = if (on) View.VISIBLE else View.GONE
+        btnSnooze.text = if (snoozed) "Resume now" else "Snooze 1 h"
     }
 
     private fun refresh() {
@@ -986,6 +1110,7 @@ class MainActivity : Activity() {
         updateAgentStatus()
         renderMilestones()
         renderMoreAds()
+        renderControl()
     }
 
     private fun nextMode(mode: String): String = when (mode) {
@@ -994,18 +1119,20 @@ class MainActivity : Activity() {
         else -> "off"
     }
 
+    private fun skipsWord(n: Int): String = if (n == 1) "skip" else "skips"
+
     private fun modeLabel(mode: String): String = when (mode) {
-        "active" -> "Active"
+        "active" -> "Auto-skip"
         "off" -> "Off"
-        else -> "Learn"
+        else -> "Practice"
     }
 
     private fun renderMoreAds() {
         if (!built) return
         val ig = findViewById<MaterialButton>(R.id.btnIgMode)
         val wa = findViewById<MaterialButton>(R.id.btnWaMode)
-        ig.text = if (isBeta) "Instagram · Learn only" else "Instagram · ${modeLabel(InstaAds.effectiveMode(this))}"
-        wa.text = if (isBeta) "WhatsApp · Learn only" else "WhatsApp · ${modeLabel(WaAds.effectiveMode(this))}"
+        ig.text = if (isBeta) "Instagram · Train only" else "Instagram · ${modeLabel(InstaAds.effectiveMode(this))}"
+        wa.text = if (isBeta) "WhatsApp · Train only" else "WhatsApp · ${modeLabel(WaAds.effectiveMode(this))}"
         ig.isEnabled = !isBeta
         wa.isEnabled = !isBeta
         ig.alpha = if (isBeta) 0.6f else 1f
@@ -1019,12 +1146,9 @@ class MainActivity : Activity() {
             "Instagram: $igSeen seen, ${Prefs.igWould(this)} would · " +
                 "WhatsApp: $waSeen seen, ${Prefs.waWould(this)} would"
         }
-        val reviews = learnReviews()
-        findViewById<TextView>(R.id.learnLine).text = if (learningComplete()) {
-            "Auto-learning finished \u00b7 $reviews reviews"
-        } else {
-            "Auto-learning: $reviews/${Config.TRAIN_LIMIT} reviews"
-        }
+        val patterns = Prefs.learnedCount(this)
+        findViewById<TextView>(R.id.learnLine).text =
+            "Trains automatically \u00b7 $patterns pattern${if (patterns == 1) "" else "s"} trained"
         applyLearningLock()
     }
 
@@ -1038,14 +1162,11 @@ class MainActivity : Activity() {
     private fun applyLearningLock() {
         if (!built) return
         val done = learningComplete()
-        findViewById<View>(R.id.moreAdsCard).visibility = if (done) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.improveCard).visibility = if (done) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.moreAdsCard).alpha = if (done) 0.45f else 1f
+        findViewById<View>(R.id.moreAdsCard).visibility = View.VISIBLE
+        findViewById<View>(R.id.moreAdsCard).alpha = 1f
         for (id in intArrayOf(R.id.btnIgMode, R.id.btnWaMode)) {
-            findViewById<View>(id).isEnabled = !done && !isBeta
+            findViewById<View>(id).isEnabled = !isBeta
         }
-        findViewById<View>(R.id.improveCard).alpha = if (done) 0.45f else 1f
-        findViewById<View>(R.id.btnTrain).isEnabled = !done
     }
 
     private fun perfScore(): Pair<Int, Int> {
@@ -1084,10 +1205,17 @@ class MainActivity : Activity() {
             perfSig = sig
             findViewById<AgentPerfView>(R.id.agentPerf).setData(points.toFloatArray())
         }
-        findViewById<TextView>(R.id.perfSummary).text = if (total == 0) {
-            "No skips recorded yet"
+        val summary = findViewById<TextView>(R.id.perfSummary)
+        summary.text = if (total == 0) {
+            "No skips recorded yet \u2014 tap to open YouTube"
         } else {
-            "${Math.round(correct * 100f / total)}% success \u00b7 $total skips"
+            "${Math.round(correct * 100f / total)}% success \u00b7 $total ${skipsWord(total)}"
+        }
+        summary.setOnClickListener {
+            if (total > 0) return@setOnClickListener
+            val yt = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
+            if (yt != null) startActivity(yt)
+            else Toast.makeText(this, "YouTube is not installed", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1101,7 +1229,7 @@ class MainActivity : Activity() {
             .associate { it.second to it.first }
         val df = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
 
-        cycleLabel.text = "$week skips this week · resets Sunday 12:00 AM"
+        cycleLabel.text = "$week ${skipsWord(week)} this week · ${Prefs.todayCount(this)} today"
         milestoneTimeline.removeAllViews()
         for ((i, m) in Milestones.STEPS.withIndex()) {
             val done = week >= m
@@ -1375,59 +1503,4 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun showTrainingDialog() {
-        val events = Prefs.getRecentEvents(this, 15)
-        if (events.isEmpty()) {
-            Toast.makeText(this, "No recent events to review", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val rows = events.map { e ->
-            val timeStr = dateFormat.format(Date(e.timestamp))
-            val app = e.pkg?.let { appLabel(it) } ?: "YouTube"
-            val actionStr = if (e.wasClicked) "clicked" else "detected"
-            val base = "$timeStr  ·  $app  ·  $actionStr"
-            val tag = when (e.userLabel) {
-                1 -> "  ● correct"
-                0 -> "  ● wrong"
-                2 -> "  ● missed"
-                else -> "  ● unlabeled"
-            }
-            val color = when (e.userLabel) {
-                1 -> getColor(R.color.good)
-                0 -> getColor(R.color.red)
-                2 -> getColor(R.color.warn)
-                else -> getColor(R.color.text_muted)
-            }
-            SpannableString(base + tag).apply {
-                setSpan(ForegroundColorSpan(color), base.length, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Review & train")
-            .setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, rows)) { _, idx ->
-                showLabelDialog(events[idx], idx)
-            }
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
-    private fun showLabelDialog(event: Prefs.TrainEvent, index: Int) {
-        // Buttons instead of setItems: message + items list doesn't render on some devices
-        AlertDialog.Builder(this)
-            .setTitle("Label this action")
-            .setMessage("${event.pkg?.let { appLabel(it) } ?: "YouTube"}\n${dateFormat.format(Date(event.timestamp))}\nID: ${event.viewId ?: "text"}\nText: ${event.text ?: "-"}")
-            .setPositiveButton("Correct") { _, _ ->
-                Prefs.labelEvent(this, index, 1); Prefs.learnFromFeedback(this); refresh(); populateTrain()
-            }
-            .setNeutralButton("Missed") { _, _ ->
-                Prefs.labelEvent(this, index, 2); Prefs.learnFromFeedback(this); refresh(); populateTrain()
-                Toast.makeText(this, "Learned from missed skip", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Wrong") { _, _ ->
-                Prefs.labelEvent(this, index, 0); Prefs.learnFromFeedback(this); refresh(); populateTrain()
-            }
-            .show()
-    }
 }

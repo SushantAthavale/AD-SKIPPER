@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 class SkipService : AccessibilityService() {
 
-    private companion object {
+    companion object {
         const val TAG = "YTSkipper"
         const val MAX_CLICKS_PER_MINUTE = 8
         const val MAX_LABEL_LENGTH = 32

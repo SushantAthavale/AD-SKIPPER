@@ -121,6 +121,70 @@
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
 
+                <!-- Quick control card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/controlCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
+                    app:cardBackgroundColor="@color/surface">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/controlStatus"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Skipping on"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            android:fontFamily="sans-serif-medium" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSnooze"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="8dp"
+                            android:minWidth="0dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="Snooze 1 h"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13sp"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPause"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="8dp"
+                            android:minWidth="0dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="Pause"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13sp"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
                 <!-- Activity card -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
@@ -413,111 +477,6 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/improveCard"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
-                    app:cardBackgroundColor="@color/surface">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="20dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Improve accuracy"
-                            android:textColor="@color/text_primary"
-                            android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:layout_marginTop="20dp">
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Accuracy"
-                                    android:textColor="@color/text_muted"
-                                    android:textSize="11sp" />
-
-                                <TextView
-                                    android:id="@+id/trainAccuracy"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="-"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="22sp"
-                                    android:fontFamily="sans-serif-medium" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Samples"
-                                    android:textColor="@color/text_muted"
-                                    android:textSize="11sp" />
-
-                                <TextView
-                                    android:id="@+id/trainSamples"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="0"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="22sp"
-                                    android:fontFamily="sans-serif-medium" />
-                            </LinearLayout>
-                        </LinearLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnTrain"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="match_parent"
-                            android:layout_height="48dp"
-                            android:layout_marginTop="20dp"
-                            android:text="Review skips"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
-                            app:cornerRadius="12dp"
-                            app:strokeColor="@color/divider" />
-
-                        <TextView
-                            android:id="@+id/trainEmpty"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="20dp"
-                            android:text="No skips recorded yet.\nBrowse YouTube — every ad skip shows up here so you can review and label it. Labels make the skipper faster and more accurate."
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp"
-                            android:lineSpacingExtra="4dp"
-                            android:visibility="gone" />
-
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
                 <!-- More ad formats and auto-learning -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/moreAdsCard"
@@ -549,7 +508,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
                             android:layout_marginTop="12dp"
-                            android:text="Instagram · Learn"
+                            android:text="Instagram · Practice"
                             android:textColor="@color/text_primary"
                             android:textSize="14sp"
                             app:cornerRadius="12dp"
@@ -561,7 +520,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
                             android:layout_marginTop="8dp"
-                            android:text="WhatsApp · Learn"
+                            android:text="WhatsApp · Practice"
                             android:textColor="@color/text_primary"
                             android:textSize="14sp"
                             app:cornerRadius="12dp"
@@ -577,11 +536,19 @@
                             android:textSize="12sp" />
 
                         <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Tap an app to cycle: Off → Practice (trains) → Auto-skip"
+                            android:textColor="@color/text_muted"
+                            android:textSize="11sp" />
+
+                        <TextView
                             android:id="@+id/learnLine"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
-                            android:text="Auto-learning: 0/250 reviews"
+                            android:text="Trains automatically in the background"
                             android:textColor="@color/text_secondary"
                             android:textSize="13sp" />
 
@@ -1304,7 +1271,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Back up or restore your settings and learning"
+                            android:text="Back up or restore your settings and training"
                             android:textColor="@color/text_muted"
                             android:textSize="12sp" />
 
@@ -1314,7 +1281,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
                             android:layout_marginTop="16dp"
-                            android:text="Backup settings &amp; learning"
+                            android:text="Backup settings &amp; training"
                             android:textColor="@color/text_primary"
                             android:textSize="14sp"
                             app:cornerRadius="12dp"

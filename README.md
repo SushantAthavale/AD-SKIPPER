@@ -8,11 +8,11 @@
 
 [![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](#)
 [![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?logo=kotlin&logoColor=white)](#)
-[![Version](https://img.shields.io/badge/version-2.0-FF3B30)](#)
+[![Version](https://img.shields.io/badge/version-2.1-FF3B30)](#)
 [![No Internet](https://img.shields.io/badge/Internet-permission%20not%20requested-34C759)](#privacy)
 
 AD SKIPPER watches the apps you already use, finds **Skip**, **Ad**, and **Sponsored** controls on screen,
-and taps them for you. It learns from your reviews, stays on your phone, and never sends data anywhere.
+and taps them for you. It trains itself from the skips it gets right, stays on your phone, and never sends data anywhere.
 
 </div>
 
@@ -28,7 +28,8 @@ All builds are signed APKs you can install directly (enable "Install unknown app
 
 | Version | Date | Download | Notes |
 |:--|:--|:--|:--|
-| **v2.0.0** | 2026-12-08 | [AD-SKIPPER-2.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.0.0/AD-SKIPPER-2.0-stable.apk) | First public release |
+| **v2.1.0** | 2026-12-13 | [AD-SKIPPER-2.1-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.1.0/AD-SKIPPER-2.1-stable.apk) | Automatic training, Home pause/snooze, app search |
+| v2.0.0 | 2026-12-08 | [AD-SKIPPER-2.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.0.0/AD-SKIPPER-2.0-stable.apk) | First public release |
 | v1.9.0 | 2026-12-08 | [AD-SKIPPER-1.9-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v1.9.0/AD-SKIPPER-1.9-stable.apk) | Previous stable |
 | v1.4.0 | 2026-12-05 | [AD-SKIPPER-1.4-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v1.4.0/AD-SKIPPER-1.4-stable.apk) | Earlier stable |
 
@@ -40,10 +41,10 @@ See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SK
 
 | | |
 |---|---|
-| **Generic, not per-app** | One engine works across every app — no hardcoded app list, no per-app switches. |
-| **Learns from you** | Label a skip in *Review & Train* once; the learned view IDs and labels are reused automatically. |
+| **Self-training, not per-app** | One engine works across every app — no hardcoded app list. Successful skips teach it the view IDs and labels it should reuse. |
+| **Learns without setup** | No review screens to fill. Report a missed or wrong skip and it adjusts in the background. |
 | **100% local** | No INTERNET permission. No accounts, analytics, telemetry, or cloud. |
-| **Respects your control** | Master switch, snooze (5m / 15m / 1h), and standby when a security warning is detected. |
+| **Respects your control** | Pause, resume, and snooze (1 action) right on Home, plus standby when a security warning is detected. |
 | **Transparent** | Every skip is counted, listed, and available to review or correct. |
 
 ## Features
@@ -54,11 +55,11 @@ See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SK
 
 ### Core
 - Automatic skip-button detection
-- Learned view IDs + text labels per app
-- Master enable / disable
-- Snooze 5m · 15m · 1h with auto-resume
+- Self-training view IDs + text labels per app
+- Pause / resume + snooze from Home
 - Milestone tracking and history
 - Per-app skip breakdown
+- App picker with search
 
 </td>
 <td width="50%">
@@ -67,9 +68,9 @@ See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SK
 - Daily / update launch splash
 - Shareable stats card (image export)
 - Security stand-down with alert notification
-- Review & Train labeling loop
+- "Missed ad" / "Wrong click" feedback
 - Lightweight status notification
-- Dark, high-contrast UI
+- Dark and Whiteout themes
 
 </td>
 </tr>
@@ -84,21 +85,21 @@ See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SK
  └──────────────┘     └──────────────────┘     └───────────────────┘
                               ▲                          │
                               │     ┌──────────────┐     │
-                              └──── │ Review&Train │ ◄───┘
-                                    │   feedback   │
+                              └──── │ Self-training│ ◄───┘
+                                    │ + feedback   │
                                     └──────────────┘
 ```
 
 1. Enable **AD SKIPPER** in Android Accessibility settings.
 2. Use your apps normally.
-3. When a skip control appears, it is detected by view ID, learned label, or generic Skip-text matching.
-4. Review what happened in **Review & Train**; correct labels improve future detection.
+3. When a skip control appears, it is detected by view ID, trained label, or generic Skip-text matching.
+4. Every successful tap trains the agent for next time; use **Missed ad** / **Wrong click** on the Train tab to correct it.
 
 ## Install
 
 1. Build with Android Studio, or install a release APK.
 2. Open the app and follow onboarding to enable Accessibility.
-3. Press **Enabled** on the Home screen. Done.
+3. That's it — the Home screen shows live status with **Pause** and **Snooze** controls.
 
 > Accessibility is required: it is how the app reads the screen and performs taps. No other permission is used.
 
@@ -113,14 +114,9 @@ gradlew.bat :app:assembleStableDebug
 | Artifact | Path |
 |---|---|
 | Stable APK | `app/build/outputs/apk/stable/debug/app-stable-debug.apk` |
-| Beta APK | `app/build/outputs/apk/beta/debug/app-beta-debug.apk` |
+| Release APK | `app/build/outputs/apk/stable/release/app-stable-release.apk` |
 
 **Requirements:** JDK 17, Android SDK 34, minSdk 24.
-
-## Beta
-
-The `beta` flavor installs side-by-side (`com.example.ytskipper.beta`), uses separate settings,
-and is intended for testing new detection behavior.
 
 ## Privacy
 
@@ -136,13 +132,14 @@ See [`SECURITY.md`](SECURITY.md) for details.
 ```text
 app/src/main/
 ├── java/com/example/ytskipper/
-│   ├── MainActivity.kt     # UI, Review & Train, stats
+│   ├── MainActivity.kt     # UI, Train tab, stats, onboarding
 │   ├── SkipService.kt      # Accessibility service + detection
-│   ├── Prefs.kt            # Local storage, learning
+│   ├── Prefs.kt            # Local storage, training
 │   ├── InstaAds.kt         # Reels ad handler
+│   ├── WaAds.kt            # WhatsApp Status ad handler
+│   ├── AdLearner.kt        # Per-app training engine
 │   ├── Milestones.kt       # Milestone notifications
-│   ├── ShareCard.kt        # Stats image export
-│   └── Beta.kt             # Beta program helpers
+│   └── ShareCard.kt        # Stats image export
 └── res/
     ├── layout/             # Home, Train, Settings, Updates
     ├── drawable/           # Icons and brand assets
