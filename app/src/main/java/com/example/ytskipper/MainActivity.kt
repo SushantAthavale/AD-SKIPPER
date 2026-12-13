@@ -7,19 +7,26 @@ import android.app.AlertDialog
 import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
+import android.util.Base64
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -36,14 +43,22 @@ import android.widget.TextView
 import android.widget.Toast
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.slider.Slider
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
 
 class MainActivity : Activity() {
+    companion object {
+        private var lastPage: Int? = null
+    }
+
     private val isBeta = BuildConfig.FLAVOR == "beta"
     private var codeGate: View? = null
     private lateinit var count: TextView
@@ -57,12 +72,24 @@ class MainActivity : Activity() {
     private lateinit var delaySlider: Slider
     private lateinit var delayValue: TextView
     private var built = false
+    private var themeReady = false
     private var shownCount = 0
     private var countAnimator: ValueAnimator? = null
     private var authAt = 0L
     private var authInProgress = false
     private val AUTH_WINDOW_MS = 60_000L
+    private val REQ_BACKUP = 501
+    private val REQ_RESTORE = 502
     private val dateFormat = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
+
+    override fun attachBaseContext(newBase: Context) {
+        val prefs = newBase.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val light = prefs.getBoolean("old_theme", false)
+        val cfg = Configuration(newBase.resources.configuration)
+        cfg.uiMode = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            (if (light) Configuration.UI_MODE_NIGHT_NO else Configuration.UI_MODE_NIGHT_YES)
+        super.attachBaseContext(newBase.createConfigurationContext(cfg))
+    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -73,12 +100,33 @@ class MainActivity : Activity() {
             Prefs.setNotifAsked(this)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         }
+        WeeklySummary.schedule(this)
         ensureAuth()
     }
 
     override fun onResume() {
         super.onResume()
         if (built) { ensureAuth(); refresh(); populatePermissions(); populateTrain(); if (allowCongrats) showPendingCongrats() }
+        handler.post(liveTicker)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(liveTicker)
+    }
+
+    // Live card updates while the Learn page is on screen (no stand-by)
+    private val handler = Handler(Looper.getMainLooper())
+    private var perfSig = 0L
+    private var breakdownSig = ""
+    private val liveTicker = object : Runnable {
+        override fun run() {
+            if (built && findViewById<View>(R.id.pageTrain).visibility == View.VISIBLE) {
+                renderPerformance()
+                renderAppBreakdown()
+            }
+            handler.postDelayed(this, 1000L)
+        }
     }
 
     private fun ensureAuth() {
@@ -105,11 +153,73 @@ class MainActivity : Activity() {
             if (res == RESULT_OK) { authAt = SystemClock.elapsedRealtime(); if (!built) buildUi() }
             else finish()
         }
+        if (res == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            when (req) {
+                REQ_BACKUP -> runCatching {
+                    writeText(uri, Prefs.backupJson(this))
+                }.onSuccess {
+                    showDataStatus("Backup saved", true)
+                }.onFailure {
+                    Log.e("MainActivity", "backup failed", it)
+                    showDataStatus("Backup failed", false)
+                }
+                REQ_RESTORE -> runCatching {
+                    val json = readText(uri)
+                    val n = Prefs.restoreJson(this, json)
+                    AdLearner.invalidate()
+                    n
+                }.onSuccess { n ->
+                    refresh()
+                    populatePermissions()
+                    populateTrain()
+                    showDataStatus("Restored $n settings", true)
+                }.onFailure {
+                    Log.e("MainActivity", "restore failed", it)
+                    showDataStatus("Restore failed - not a valid backup", false)
+                }
+            }
+        }
+    }
+
+    private fun writeText(uri: Uri, text: String) {
+        contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+            ?: throw IllegalStateException("cannot open file")
+    }
+
+    private fun readText(uri: Uri): String =
+        contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            ?: throw IllegalStateException("cannot read file")
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    private val hideDataStatus = Runnable {
+        findViewById<TextView>(R.id.dataStatus)?.animate()
+            ?.alpha(0f)?.translationY(dp(6).toFloat())?.setDuration(180)
+            ?.withEndAction {
+                findViewById<TextView>(R.id.dataStatus)?.visibility = View.GONE
+            }?.start()
+    }
+
+    private fun showDataStatus(msg: String, ok: Boolean) {
+        val v = findViewById<TextView>(R.id.dataStatus) ?: return
+        v.text = (if (ok) "\u2713 " else "! ") + msg
+        v.setTextColor(getColor(if (ok) R.color.good else R.color.red))
+        v.visibility = View.VISIBLE
+        v.alpha = 0f
+        v.translationY = dp(10).toFloat()
+        v.scaleX = 0.97f
+        v.scaleY = 0.97f
+        v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+            .setDuration(220).setInterpolator(DecelerateInterpolator()).start()
+        v.removeCallbacks(hideDataStatus)
+        v.postDelayed(hideDataStatus, 2600)
     }
 
     private fun buildUi() {
         built = true
         setContentView(R.layout.activity_main)
+        applyTheme(findViewById(R.id.rootLayout), Prefs.oldTheme(this))
         // Logo splash on first launch, after an update, and on the first open of each day
         val firstRun = !Prefs.onboarded(this)
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -127,6 +237,30 @@ class MainActivity : Activity() {
         hourlyChart = findViewById(R.id.hourlyChart)
         milestoneTimeline = findViewById(R.id.milestoneTimeline)
         cycleLabel = findViewById(R.id.cycleLabel)
+        val themeGroup = findViewById<MaterialButtonToggleGroup>(R.id.themeGroup)
+        themeGroup.check(if (Prefs.oldTheme(this)) R.id.btnThemeOld else R.id.btnThemeCurrent)
+        run {
+            val whiteout = Prefs.oldTheme(this)
+            val active = findViewById<MaterialButton>(if (whiteout) R.id.btnThemeOld else R.id.btnThemeCurrent)
+            val inactive = findViewById<MaterialButton>(if (whiteout) R.id.btnThemeCurrent else R.id.btnThemeOld)
+            val activeBg = if (whiteout) Color.BLACK else Color.WHITE
+            active.backgroundTintList = ColorStateList.valueOf(activeBg)
+            active.strokeColor = ColorStateList.valueOf(activeBg)
+            active.setTextColor(if (whiteout) Color.WHITE else Color.BLACK)
+            inactive.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+            inactive.strokeColor = getColorStateList(R.color.divider)
+            inactive.setTextColor(getColor(R.color.text_primary))
+        }
+        themeGroup.addOnButtonCheckedListener { _, id, checked ->
+            if (!checked || !themeReady) return@addOnButtonCheckedListener
+            Prefs.setOldTheme(this, id == R.id.btnThemeOld)
+            recreate()
+        }
+        themeGroup.post {
+            themeReady = true
+            themeGroup.check(if (Prefs.oldTheme(this)) R.id.btnThemeOld else R.id.btnThemeCurrent)
+        }
+
         enabledSwitch = findViewById(R.id.enabledSwitch)
         lockSwitch = findViewById(R.id.lockSwitch)
         delaySlider = findViewById(R.id.delaySlider)
@@ -156,8 +290,34 @@ class MainActivity : Activity() {
         }
         findViewById<MaterialButton>(R.id.btnTrain).setOnClickListener { showTrainingDialog() }
         findViewById<MaterialButton>(R.id.btnAddPhrase).setOnClickListener { showAddPhraseDialog() }
+        findViewById<MaterialButton>(R.id.btnReportMiss).setOnClickListener { reportMissedAd() }
+        findViewById<MaterialButton>(R.id.btnReportWrong).setOnClickListener { reportWrongClick() }
+        findViewById<View>(R.id.btnAlertInfo).setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Security alerts")
+                .setMessage(
+                    "When another app warns about accessibility, the agent snoozes " +
+                        "itself for 15 minutes and resumes on its own."
+                )
+                .setPositiveButton("Got it", null)
+                .show()
+        }
         findViewById<MaterialButton>(R.id.btnReset).setOnClickListener {
             Prefs.resetCount(this); refresh()
+        }
+        findViewById<MaterialButton>(R.id.btnBackup).setOnClickListener {
+            val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "adskipper-backup-$stamp.json")
+            }, REQ_BACKUP)
+        }
+        findViewById<MaterialButton>(R.id.btnRestore).setOnClickListener {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }, REQ_RESTORE)
         }
 
         val versionText = findViewById<TextView>(R.id.versionText)
@@ -175,13 +335,25 @@ class MainActivity : Activity() {
 
         findViewById<MaterialButton>(R.id.btnAddApp).setOnClickListener { showAddAppDialog() }
 
+        findViewById<MaterialButton>(R.id.btnIgMode).setOnClickListener {
+            if (isBeta) return@setOnClickListener
+            Prefs.setIgMode(this, nextMode(Prefs.igMode(this)))
+            renderMoreAds()
+        }
+        findViewById<MaterialButton>(R.id.btnWaMode).setOnClickListener {
+            if (isBeta) return@setOnClickListener
+            Prefs.setWaMode(this, nextMode(Prefs.waMode(this)))
+            renderMoreAds()
+        }
         findViewById<BottomNavigationView>(R.id.bottomNav).setOnNavigationItemSelectedListener { item ->
             showPage(item.itemId)
             true
         }
         if (isBeta) findViewById<BottomNavigationView>(R.id.bottomNav).visibility = View.GONE
         if (!isBeta) findViewById<View>(R.id.betaCard).visibility = View.GONE
-        showPage(R.id.navHome)
+        val startPage = lastPage ?: R.id.navHome
+        findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = startPage
+        showPage(startPage)
 
         findViewById<View>(R.id.btnShareStats).setOnClickListener { shareStats() }
 
@@ -220,22 +392,22 @@ class MainActivity : Activity() {
     private var onbStep = 0
     private var onbOverlay: View? = null
     private val onbTitles = arrayOf(
-        "Skip ads.\nInstantly.",
+        "Ads skip\nthemselves",
         "What should we call you?",
         "One permission to go",
         "Choose your apps"
     )
     private val onbSubs = arrayOf(
-        "AD SKIPPER taps the skip button for you — automatically, in the apps you choose.\n\nNo internet. No tracking. Everything stays on your phone.",
+        "Ad Skipper taps the skip button for you — automatically, in the apps you choose. It can also skip Instagram and WhatsApp Status ads, and learn ad labels in a few social apps.\n\nNo internet. No tracking. WhatsApp messages are never read or stored.",
         "Shown on your home screen. You can change it later in Settings.",
-        "AD SKIPPER needs Accessibility access to tap skip buttons. It only looks for skip buttons — your screen never leaves the device.",
+        "Ad Skipper needs Accessibility access to find Skip buttons and small “Ad” labels in Instagram and WhatsApp Status. WhatsApp messages are never read or stored. Your screen never leaves the device.",
         "Pick where ads should be skipped. YouTube is already selected — add more anytime."
     )
 
     private fun showOnboarding() {
         if (onbOverlay != null || Prefs.onboarded(this)) return
         val overlay = layoutInflater.inflate(R.layout.view_onboarding, null)
-        onbOverlay = overlay
+        onbOverlay = overlay
         onbStep = 0
 
         val dots = overlay.findViewById<LinearLayout>(R.id.onbDots)
@@ -277,7 +449,7 @@ class MainActivity : Activity() {
         val overlay = onbOverlay ?: return
         onbStep = step
         val betaLast = isBeta && step == 3
-        overlay.findViewById<TextView>(R.id.onbStep).text = "STEP ${step + 1} OF ${onbTitles.size}"
+        overlay.findViewById<TextView>(R.id.onbStep).text = "Step ${step + 1} of ${onbTitles.size}"
         overlay.findViewById<TextView>(R.id.onbTitle).text = if (betaLast) "You're ready" else onbTitles[step]
         overlay.findViewById<TextView>(R.id.onbSub).text =
             if (betaLast) "Enter your beta code on the next screen to start skipping." else onbSubs[step]
@@ -306,10 +478,10 @@ class MainActivity : Activity() {
         for (i in 0 until dots.childCount) {
             val dot = dots.getChildAt(i)
             val active = i == step
-            dot.layoutParams = LinearLayout.LayoutParams(if (active) dp(26) else dp(8), dp(8)).apply { marginEnd = dp(8) }
+            dot.layoutParams = LinearLayout.LayoutParams(if (active) dp(24) else dp(8), dp(8)).apply { marginEnd = dp(8) }
             val bg = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(8).toFloat()
-                setColor(if (active) Color.parseColor("#FF3B30") else Color.parseColor("#3A3A3A"))
+                setColor(if (active) getColor(R.color.red) else getColor(R.color.divider))
             }
             dot.background = bg
         }
@@ -410,7 +582,7 @@ class MainActivity : Activity() {
         val rows = findViewById<LinearLayout>(R.id.betaCodeRows)
         rows.removeAllViews()
         val reports = Prefs.betaReports(this)
-            .entries.sortedByDescending { it.value.substringAfterLast(',').toLongOrNull() ?: 0L }
+            .entries.sortedByDescending { it.value.split(",").getOrNull(4)?.toLongOrNull() ?: 0L }
         val df = SimpleDateFormat("MMM d", Locale.getDefault())
         var totalSkips = 0
         var totalLabels = 0
@@ -421,15 +593,27 @@ class MainActivity : Activity() {
             val labels = p.getOrNull(2)?.toIntOrNull() ?: 0
             val correct = p.getOrNull(3)?.toIntOrNull() ?: 0
             val ts = p.getOrNull(4)?.toLongOrNull() ?: 0L
+            val waSeen = p.getOrNull(9)?.toIntOrNull() ?: 0
+            val learnReviews = try {
+                val raw = p.getOrNull(13).orEmpty()
+                if (raw.isBlank()) 0 else
+                    JSONObject(String(Base64.decode(raw, Base64.NO_WRAP))).optInt("reviews")
+            } catch (e: Exception) {
+                0
+            }
             totalSkips += skips
             totalLabels += labels
             totalCorrect += correct
             val acc = if (labels > 0) " · ${correct * 100 / labels}% accurate" else ""
+            val extra = buildString {
+                if (waSeen > 0) append(" · WA $waSeen")
+                if (learnReviews > 0) append(" · $learnReviews learned")
+            }
             val row = TextView(this).apply {
                 textSize = 13f
-                setPadding(0, dp(7), 0, dp(7))
-                val s = SpannableString("$code  $skips skips$acc · synced ${df.format(Date(ts))}")
-                s.setSpan(ForegroundColorSpan(Color.parseColor("#FF3B30")), 0, code.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setPadding(0, dp(8), 0, dp(8))
+                val s = SpannableString("$code  $skips skips$acc$extra · synced ${df.format(Date(ts))}")
+                s.setSpan(ForegroundColorSpan(getColor(R.color.red)), 0, code.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 text = s
             }
             rows.addView(row)
@@ -442,7 +626,7 @@ class MainActivity : Activity() {
         if (reports.isEmpty()) {
             rows.addView(TextView(this).apply {
                 text = "Paste a tester's report below to add them."
-                setTextColor(Color.parseColor("#9A9A9A"))
+                setTextColor(getColor(R.color.text_muted))
                 textSize = 12f
                 setPadding(0, dp(6), 0, dp(6))
             })
@@ -484,12 +668,12 @@ class MainActivity : Activity() {
         for (i in 0 until page.childCount) {
             val child = page.getChildAt(i)
             child.alpha = 0f
-            child.translationX = 90 * dp
+            child.translationY = 12 * dp
             child.animate()
                 .alpha(1f)
-                .translationX(0f)
-                .setStartDelay((i * 70).toLong())
-                .setDuration(500)
+                .translationY(0f)
+                .setStartDelay((i * 40).toLong())
+                .setDuration(400)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         }
@@ -502,27 +686,28 @@ class MainActivity : Activity() {
 
         val checks = SecurityChecker.run(this)
         val dp = resources.displayMetrics.density
-        val passColor = Color.parseColor("#FFFFFF")
-        val failColor = Color.parseColor("#FF3B30")
-        val mutedColor = Color.parseColor("#9A9A9A")
+        val textColor = getColor(R.color.text_primary)
+        val passColor = getColor(R.color.good)
+        val failColor = getColor(R.color.red)
+        val mutedColor = getColor(R.color.text_muted)
 
         for (c in checks) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, (7 * dp).toInt(), 0, (7 * dp).toInt())
+                setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
             }
             val icon = TextView(this).apply {
-                text = if (c.passed) "Y" else "!"
+                text = "•"
                 setTextColor(if (c.passed) passColor else failColor)
-                textSize = 16f
+                textSize = 14f
                 gravity = Gravity.CENTER
-                width = (26 * dp).toInt()
+                width = (22 * dp).toInt()
             }
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(TextView(this).apply {
                 text = c.label
-                setTextColor(passColor)
+                setTextColor(textColor)
                 textSize = 14f
             })
             col.addView(TextView(this).apply {
@@ -569,10 +754,9 @@ class MainActivity : Activity() {
         val pm = packageManager
         val apps = Prefs.apps(this).sorted()
         val dp = resources.displayMetrics.density
-        val textColor = Color.parseColor("#FFFFFF")
-        val mutedColor = Color.parseColor("#9A9A9A")
-        val outlineColor = Color.parseColor("#2A2A2A")
-        val failColor = Color.parseColor("#FF3B30")
+        val textColor = getColor(R.color.text_primary)
+        val mutedColor = getColor(R.color.text_muted)
+        val outlineColor = getColor(R.color.divider)
         countView.text = if (apps.size == 1) "1 app" else "${apps.size} apps"
 
         for (pkg in apps) {
@@ -583,7 +767,7 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, (7 * dp).toInt(), 0, (7 * dp).toInt())
+                setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
             }
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(TextView(this).apply {
@@ -597,9 +781,9 @@ class MainActivity : Activity() {
                 textSize = 10f
             })
             val remove = TextView(this).apply {
-                text = "X"
-                setTextColor(failColor)
-                textSize = 16f
+                text = "×"
+                setTextColor(mutedColor)
+                textSize = 20f
                 gravity = Gravity.CENTER
                 width = (36 * dp).toInt()
                 val tv = TypedValue()
@@ -653,6 +837,8 @@ class MainActivity : Activity() {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) {
         when {
+            Config.isLearnApp(pkg) -> Config.appName(pkg)
+            pkg.contains("whatsapp") -> "WhatsApp"
             pkg.contains("instagram") -> "Instagram"
             else -> pkg.split('.').getOrNull(1)?.replaceFirstChar { it.uppercase() } ?: pkg
         }
@@ -661,10 +847,40 @@ class MainActivity : Activity() {
     private fun updateGreeting() {
         val id = Prefs.userId(this)
         findViewById<TextView>(R.id.greeting).text =
-            if (id.isBlank()) "Welcome back" else "Welcome back, $id"
+            if (id.isBlank()) "Auto-skips ads on this phone" else "Hi, $id"
+        updateAgentStatus()
+    }
+
+    private fun updateAgentStatus() {
+        if (!built) return
+        val tv = findViewById<TextView>(R.id.agentStatus)
+        val apps = AdLearner.load(this).apps?.values ?: emptyList()
+        val active = apps.count { it.mode == "active" }
+        val learning = apps.count { it.mode == "learn" }
+        val parts = mutableListOf<String>()
+        when {
+            active > 0 -> parts += "Agent active in $active app" + if (active == 1) "" else "s"
+            learning > 0 -> parts += "Agent learning in $learning app" + if (learning == 1) "" else "s"
+        }
+        if (Prefs.labeledCount(this) > 0) {
+            parts += "${Math.round(Prefs.getSuccessRate(this) * 100)}% accuracy"
+        }
+        val last = Prefs.getRecentEvents(this, 50).maxOfOrNull { it.timestamp } ?: 0L
+        if (last > 0) {
+            val m = (System.currentTimeMillis() - last) / 60000
+            parts += "updated " + when {
+                m < 1 -> "just now"
+                m < 60 -> "${m}m ago"
+                m < 1440 -> "${m / 60}h ago"
+                else -> "${m / 1440}d ago"
+            }
+        }
+        tv.text = parts.joinToString(" \u00b7 ")
+        tv.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun showPage(navId: Int) {
+        lastPage = navId
         val pages = mapOf(
             R.id.navHome to R.id.pageHome,
             R.id.navApps to R.id.pageApps,
@@ -678,6 +894,7 @@ class MainActivity : Activity() {
         when (navId) {
             R.id.navHome -> {
                 updateCharts()
+                updateAgentStatus()
                 animateCount(Prefs.count(this), fromZero = true)
             }
             R.id.navTrain -> populateTrain()
@@ -691,6 +908,7 @@ class MainActivity : Activity() {
         Prefs.learnFromFeedback(this)
         renderBetaCodes()
         renderAlerts()
+        renderPerformance()
         val samples = Prefs.eventCount(this)
         findViewById<TextView>(R.id.trainSamples).text = samples.toString()
         findViewById<TextView>(R.id.trainAccuracy).text = accuracyText()
@@ -711,11 +929,37 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun applyTheme(root: View, light: Boolean) {
+        if (root is MaterialCardView) {
+            root.strokeWidth = dp(1)
+            root.strokeColor = getColor(R.color.divider)
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) applyTheme(root.getChildAt(i), light)
+        }
+        if (root.id == R.id.heroCard) {
+            root.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(16).toFloat()
+                setColor(getColor(R.color.hero_bg))
+            }
+        }
+        if (root.id == R.id.rootLayout) {
+            window.statusBarColor = getColor(R.color.bg)
+            window.navigationBarColor = getColor(R.color.bg)
+            window.decorView.systemUiVisibility = if (light) {
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            } else {
+                0
+            }
+        }
+    }
+
     private fun populatePermissions() {
         val on = isAccessibilityEnabled()
         val v = findViewById<TextView>(R.id.accessStatus)
         v.text = if (on) "On" else "Off"
-        v.setTextColor(Color.parseColor(if (on) "#FFFFFF" else "#FF3B30"))
+        v.setTextColor(getColor(if (on) R.color.good else R.color.red))
     }
 
     private fun isAccessibilityEnabled(): Boolean {
@@ -729,8 +973,8 @@ class MainActivity : Activity() {
     // Step 4 of onboarding: show live accessibility status and refresh until it turns on
     private fun pollAccess(overlay: View, row: TextView) {
         val on = isAccessibilityEnabled()
-        row.text = if (on) "Accessibility: On" else "Accessibility: Off \u2014 enable AD SKIPPER in Settings"
-        row.setTextColor(Color.parseColor(if (on) "#34C759" else "#FF3B30"))
+        row.text = if (on) "Accessibility: On" else "Accessibility: Off \u2014 enable Ad Skipper in Settings"
+        row.setTextColor(getColor(if (on) R.color.good else R.color.red))
         if (!on) overlay.postDelayed({
             if (onbOverlay === overlay && overlay.parent != null && onbStep == 3) pollAccess(overlay, row)
         }, 800)
@@ -739,7 +983,112 @@ class MainActivity : Activity() {
     private fun refresh() {
         if (::count.isInitialized) animateCount(Prefs.count(this))
         updateCharts()
+        updateAgentStatus()
         renderMilestones()
+        renderMoreAds()
+    }
+
+    private fun nextMode(mode: String): String = when (mode) {
+        "off" -> "learn"
+        "learn" -> "active"
+        else -> "off"
+    }
+
+    private fun modeLabel(mode: String): String = when (mode) {
+        "active" -> "Active"
+        "off" -> "Off"
+        else -> "Learn"
+    }
+
+    private fun renderMoreAds() {
+        if (!built) return
+        val ig = findViewById<MaterialButton>(R.id.btnIgMode)
+        val wa = findViewById<MaterialButton>(R.id.btnWaMode)
+        ig.text = if (isBeta) "Instagram · Learn only" else "Instagram · ${modeLabel(InstaAds.effectiveMode(this))}"
+        wa.text = if (isBeta) "WhatsApp · Learn only" else "WhatsApp · ${modeLabel(WaAds.effectiveMode(this))}"
+        ig.isEnabled = !isBeta
+        wa.isEnabled = !isBeta
+        ig.alpha = if (isBeta) 0.6f else 1f
+        wa.alpha = if (isBeta) 0.6f else 1f
+
+        val igSeen = Prefs.igSeen(this)
+        val waSeen = Prefs.waSeen(this)
+        findViewById<TextView>(R.id.moreStats).text = if (igSeen + waSeen == 0) {
+            "No ad labels seen yet"
+        } else {
+            "Instagram: $igSeen seen, ${Prefs.igWould(this)} would · " +
+                "WhatsApp: $waSeen seen, ${Prefs.waWould(this)} would"
+        }
+        val reviews = learnReviews()
+        findViewById<TextView>(R.id.learnLine).text = if (learningComplete()) {
+            "Auto-learning finished \u00b7 $reviews reviews"
+        } else {
+            "Auto-learning: $reviews/${Config.TRAIN_LIMIT} reviews"
+        }
+        applyLearningLock()
+    }
+
+    private fun learnReviews(): Int =
+        (AdLearner.load(this).reviews + Prefs.igSeen(this) + Prefs.waSeen(this))
+            .coerceAtMost(Config.TRAIN_LIMIT)
+
+    private fun learningComplete(): Boolean =
+        learnReviews() >= Config.TRAIN_LIMIT
+
+    private fun applyLearningLock() {
+        if (!built) return
+        val done = learningComplete()
+        findViewById<View>(R.id.moreAdsCard).visibility = if (done) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.improveCard).visibility = if (done) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.moreAdsCard).alpha = if (done) 0.45f else 1f
+        for (id in intArrayOf(R.id.btnIgMode, R.id.btnWaMode)) {
+            findViewById<View>(id).isEnabled = !done && !isBeta
+        }
+        findViewById<View>(R.id.improveCard).alpha = if (done) 0.45f else 1f
+        findViewById<View>(R.id.btnTrain).isEnabled = !done
+    }
+
+    private fun perfScore(): Pair<Int, Int> {
+        var correct = 0
+        var total = 0
+        for (e in Prefs.getRecentEvents(this, 200)) {
+            val ok = when (e.userLabel) {
+                1 -> true
+                0, 2 -> false
+                else -> e.wasClicked
+            }
+            total++
+            if (ok) correct++
+        }
+        return correct to total
+    }
+
+    private fun renderPerformance() {
+        if (!built) return
+        val events = Prefs.getRecentEvents(this, 200).reversed()
+        var correct = 0
+        var total = 0
+        val points = ArrayList<Float>()
+        for (e in events) {
+            val ok = when (e.userLabel) {
+                1 -> true
+                0, 2 -> false
+                else -> e.wasClicked
+            }
+            total++
+            if (ok) correct++
+            points.add(correct.toFloat() / total)
+        }
+        val sig = events.size * 1_000_003L + (events.lastOrNull()?.timestamp ?: 0L) * 31L + correct
+        if (sig != perfSig) {
+            perfSig = sig
+            findViewById<AgentPerfView>(R.id.agentPerf).setData(points.toFloatArray())
+        }
+        findViewById<TextView>(R.id.perfSummary).text = if (total == 0) {
+            "No skips recorded yet"
+        } else {
+            "${Math.round(correct * 100f / total)}% success \u00b7 $total skips"
+        }
     }
 
     // Weekly milestone timeline under the graph
@@ -765,15 +1114,15 @@ class MainActivity : Activity() {
             val dot = TextView(this).apply {
                 text = if (done) "✓" else ""
                 textSize = 11f
-                setTextColor(Color.WHITE)
+                setTextColor(getColor(R.color.bg))
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(dpSmall(22), dpSmall(22))
+                layoutParams = LinearLayout.LayoutParams(dpSmall(24), dpSmall(24))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     if (done) {
-                        setColor(Color.parseColor("#FF3B30"))
+                        setColor(getColor(R.color.text_primary))
                     } else {
-                        setStroke(dpSmall(2), Color.parseColor("#3A3A3A"))
+                        setStroke(dpSmall(1), getColor(R.color.divider))
                         setColor(Color.TRANSPARENT)
                     }
                 }
@@ -781,21 +1130,21 @@ class MainActivity : Activity() {
             dotCol.addView(dot)
             if (i < Milestones.STEPS.size - 1) {
                 dotCol.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dpSmall(2), 0, 1f)
-                    setBackgroundColor(Color.parseColor("#2A2A2A"))
+                    layoutParams = LinearLayout.LayoutParams(dpSmall(1), 0, 1f)
+                    setBackgroundColor(getColor(R.color.divider))
                 })
             }
             row.addView(dotCol, LinearLayout.LayoutParams(dpSmall(28), LinearLayout.LayoutParams.MATCH_PARENT))
 
             val textCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dpSmall(10), 0, 0, dpSmall(14))
+                setPadding(dpSmall(12), 0, 0, dpSmall(12))
             }
             val title = TextView(this).apply {
                 text = "$m ads skipped"
                 textSize = 14f
-                setTextColor(Color.parseColor(if (done) "#FFFFFF" else "#9A9A9A"))
-                setTypeface(null, if (done) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(getColor(if (done) R.color.text_primary else R.color.text_muted))
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
             }
             val sub = TextView(this).apply {
                 text = if (done) {
@@ -804,7 +1153,7 @@ class MainActivity : Activity() {
                     "${m - week} more to go"
                 }
                 textSize = 12f
-                setTextColor(Color.parseColor("#9A9A9A"))
+                setTextColor(getColor(R.color.text_muted))
                 setPadding(0, dpSmall(2), 0, 0)
             }
             textCol.addView(title)
@@ -823,7 +1172,7 @@ class MainActivity : Activity() {
         if (step == 0 || onbOverlay != null || congratsOverlay != null) return
         val root = findViewById<ViewGroup>(android.R.id.content)
         val v = layoutInflater.inflate(R.layout.view_milestone_congrats, null)
-        congratsOverlay = v
+        congratsOverlay = v
 
         val name = Prefs.userId(this).ifBlank { "friend" }
         v.findViewById<TextView>(R.id.congratsTitle).text = "$step ads skipped this week"
@@ -893,7 +1242,7 @@ class MainActivity : Activity() {
             val hour = (23 - i) % 24
             if (hour % 6 == 0) "${hour}h" else ""
         }
-        hourlyChart.setData(hourly, hourlyLabels, "Last 24 Hours")
+        hourlyChart.setData(hourly, hourlyLabels)
 
         findViewById<TextView>(R.id.homeAccuracy).text = accuracyText()
     }
@@ -912,8 +1261,8 @@ class MainActivity : Activity() {
             rows.addView(TextView(this).apply {
                 text = "\u2022 $phrase"
                 textSize = 13f
-                setTextColor(Color.parseColor("#9A9A9A"))
-                setPadding(0, dp(5), 0, dp(5))
+                setTextColor(getColor(R.color.text_muted))
+                setPadding(0, dp(6), 0, dp(6))
                 setOnClickListener {
                     Prefs.setAlertPhrases(this@MainActivity, Prefs.alertPhrases(this@MainActivity) - phrase)
                     Toast.makeText(this@MainActivity, "Phrase removed", Toast.LENGTH_SHORT).show()
@@ -949,40 +1298,81 @@ class MainActivity : Activity() {
 
     private fun renderAppBreakdown() {
         val card = findViewById<View>(R.id.appBreakdownCard)
-        val rows = findViewById<LinearLayout>(R.id.appBreakdownRows)
-        rows.removeAllViews()
         val skips = Prefs.appSkips(this)
         if (skips.isEmpty()) {
             card.visibility = View.GONE
             return
         }
         card.visibility = View.VISIBLE
-        val byPkg = HashMap<String, Pair<Int, Int>>()
-        for (e in Prefs.getRecentEvents(this, 200)) {
-            if (e.userLabel == -1) continue
-            val p = e.pkg ?: Prefs.DEFAULT_PKG
-            val cur = byPkg[p] ?: (0 to 0)
-            byPkg[p] = (cur.first + if (e.userLabel == 1) 1 else 0) to (cur.second + 1)
-        }
-        for ((pkg, n) in skips.entries.sortedByDescending { it.value }) {
-            val (correct, labels) = byPkg[pkg] ?: (0 to 0)
-            val acc = if (labels > 0) " \u00b7 ${correct * 100 / labels}% accurate" else ""
-            val name = appLabel(pkg)
-            val s = SpannableString("$name  $n ${if (n == 1) "skip" else "skips"}$acc")
-            s.setSpan(ForegroundColorSpan(Color.parseColor("#FFFFFF")), 0, name.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            s.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, name.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            rows.addView(TextView(this).apply {
-                textSize = 13f
-                setTextColor(Color.parseColor("#9A9A9A"))
-                setPadding(0, dp(7), 0, dp(7))
-                text = s
-            })
+        val top = skips.entries.sortedByDescending { it.value }.take(5)
+        val names = top.map { appLabel(it.key) }
+        val counts = top.map { it.value }
+        val sig = names.indices.joinToString("|") { "${names[it]}:${counts[it]}" }
+        if (sig != breakdownSig) {
+            breakdownSig = sig
+            findViewById<AppBreakdownView>(R.id.appBreakdownGraph)
+                .setData(names.toTypedArray(), counts.toIntArray())
         }
     }
 
     private fun accuracyText(): String {
-        val labeled = Prefs.labeledCount(this)
-        return if (labeled == 0) "-" else "${Math.round(Prefs.getSuccessRate(this) * 100)}%"
+        val (correct, total) = perfScore()
+        return if (total == 0) "-" else "${Math.round(correct * 100f / total)}%"
+    }
+
+    private fun reportMissedAd() {
+        val pkgs = (Prefs.appSkips(this).keys + Config.LEARN_APPS).distinct()
+        val names = pkgs.map { appLabel(it) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Which app missed an ad?")
+            .setItems(names) { _, i ->
+                val pkg = pkgs[i]
+                val prev = Prefs.getRecentEvents(this, 200).firstOrNull { (it.pkg ?: Prefs.DEFAULT_PKG) == pkg }
+                Prefs.recordEvent(
+                    this, prev?.viewId, prev?.text ?: "Skip ad", prev?.contentDesc,
+                    prev?.isCountdown ?: false, false, pkg
+                )
+                Prefs.labelEvent(this, 0, 2)
+                Prefs.learnFromFeedback(this)
+                refresh()
+                populateTrain()
+                Toast.makeText(this, "Agent will watch ${appLabel(pkg)} for this", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun reportWrongClick() {
+        val events = Prefs.getRecentEvents(this, 8)
+        if (events.isEmpty()) {
+            Toast.makeText(this, "No recent actions to report", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val rows = events.map { e ->
+            val app = e.pkg?.let { appLabel(it) } ?: "YouTube"
+            val state = when (e.userLabel) {
+                1 -> "\u2713 confirmed"
+                0 -> "\u2717 marked wrong"
+                2 -> "! missed ad"
+                else -> (if (e.wasClicked) "clicked" else "detected") + " \u00b7 unverified"
+            }
+            "${dateFormat.format(Date(e.timestamp))}  \u00b7  $app  \u00b7  $state"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Which click was wrong?")
+            .setItems(rows) { _, idx ->
+                if (events[idx].userLabel == 0) {
+                    Toast.makeText(this, "Already marked wrong", Toast.LENGTH_SHORT).show()
+                    return@setItems
+                }
+                Prefs.labelEvent(this, idx, 0)
+                Prefs.learnFromFeedback(this)
+                refresh()
+                populateTrain()
+                Toast.makeText(this, "Agent won't repeat this", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showTrainingDialog() {
@@ -1004,10 +1394,10 @@ class MainActivity : Activity() {
                 else -> "  ● unlabeled"
             }
             val color = when (e.userLabel) {
-                1 -> Color.parseColor("#34C759")
-                0 -> Color.parseColor("#FF3B30")
-                2 -> Color.parseColor("#FF9500")
-                else -> Color.parseColor("#9A9A9A")
+                1 -> getColor(R.color.good)
+                0 -> getColor(R.color.red)
+                2 -> getColor(R.color.warn)
+                else -> getColor(R.color.text_muted)
             }
             SpannableString(base + tag).apply {
                 setSpan(ForegroundColorSpan(color), base.length, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)

@@ -37,6 +37,7 @@ class SkipService : AccessibilityService() {
         const val ALERT_ID = 901
         const val ALERT_CHANNEL = "alerts_v2"
         const val ALERT_COOLDOWN_MS = 10 * 60 * 1000L
+        const val MAX_ALERT_PHRASES = 30
         val ALERT_VIBRATION = longArrayOf(0, 300, 150, 300)
         const val STATUS_ID = 900
         const val STATUS_CHANNEL = "status"
@@ -223,20 +224,40 @@ class SkipService : AccessibilityService() {
         if (now - lastAlertCheck < 1500) return
         lastAlertCheck = now
         if (now - lastAlertFire < ALERT_COOLDOWN_MS) return
-        val hay = buildString {
+        val raw = buildString {
             event.text?.forEach { append(it).append(' ') }
             event.contentDescription?.let { append(it) }
-        }.lowercase()
-        if (hay.length < 8) return
-        val phrase = Prefs.alertPhrases(this).firstOrNull {
-            it.isNotBlank() && hay.contains(it.lowercase())
-        } ?: return
+        }
+        // Normalize punctuation and spacing so "Screen-access" matches "screen access".
+        // Whole-phrase matching keeps ordinary app text from tripping the brake.
+        val hay = " " + raw.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim() + " "
+        if (hay.length < 10) return
+        val phrase = Prefs.alertPhrases(this).firstOrNull { p ->
+            val n = p.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+            n.isNotEmpty() && hay.contains(" $n ")
+        } ?: learnWarning(hay) ?: return
         lastAlertFire = now
         Prefs.bumpAlertHits(this)
         Prefs.setAlertSnooze(this, true)
         Prefs.setSnooze(this, now + 15 * 60_000L)
         showAlert(pkg, phrase)
         updateStatus()
+    }
+
+    // Additive: remember new accessibility-warning wording, so the brake also
+    // fires when an app rewords or repeats the warning.
+    private val warningCue = Regex("\\b(accessibility|screen access|screen reader)\\b")
+    private val warningAct = Regex("\\b(turn off|disable|switch off|stop|warning|privacy|limited)\\b")
+
+    private fun learnWarning(hay: String): String? {
+        if (hay.length !in 12..160) return null
+        if (!warningCue.containsMatchIn(hay) || !warningAct.containsMatchIn(hay)) return null
+        val list = Prefs.alertPhrases(this)
+        val p = hay.trim()
+        if (list.any { it.contains(p) || p.contains(it) }) return null
+        if (list.size >= MAX_ALERT_PHRASES) return null
+        Prefs.setAlertPhrases(this, list + p)
+        return p
     }
 
     private fun showAlert(pkg: String, phrase: String) {
@@ -292,12 +313,24 @@ class SkipService : AccessibilityService() {
         val snoozedNow = Prefs.isSnoozed(this)
         if (lastStatusEnabled != enabledNow || lastSnoozeActive != snoozedNow) updateStatus()
         if (snoozedNow) return
-        if (event != null) maybeStandDown(pkg, event)
+        // Read text for the safety brake only in apps the user asked us to act in.
+        // Ad-agent apps are handled by their own ad-only scanners.
+        val userApps = Prefs.apps(this)
+        val adAgent = pkg in WaAds.PKGS || pkg == InstaAds.PKG || Config.isLearnApp(pkg)
+        if (!adAgent && pkg in userApps) maybeStandDown(pkg, event)
         if (pkg == InstaAds.PKG) {
             if (enabledNow) InstaAds.process(this)
             return
         }
-        if (pkg !in Prefs.apps(this)) return
+        if (pkg in WaAds.PKGS) {
+            if (enabledNow) WaAds.process(this)
+            return
+        }
+        if (Config.isLearnApp(pkg)) {
+            if (enabledNow) AdLearner.process(this)
+            return
+        }
+        if (pkg !in userApps) return
         if (pending || !enabledNow || rateLimited()) return
 
         val root = rootInActiveWindow ?: return
@@ -334,6 +367,10 @@ class SkipService : AccessibilityService() {
                     Prefs.bumpAppSkip(this, pkg)
                     updateStatus()
                     val fid = fresh.viewIdResourceName?.let { it.substringAfterLast("/") }
+                    Prefs.autoLearn(
+                        this, pkg, fid,
+                        fresh.text?.toString() ?: fresh.contentDescription?.toString()
+                    )
                     Prefs.recordEvent(
                         this, fid, fresh.text?.toString(), fresh.contentDescription?.toString(),
                         isCountdown, true, pkg
@@ -356,8 +393,11 @@ class SkipService : AccessibilityService() {
     }
 
     private fun isKnownSkip(node: AccessibilityNodeInfo, pkg: String): Boolean {
-        val id = node.viewIdResourceName?.substringAfterLast("/") ?: return false
-        return id in baseSkipViewIds || id in Prefs.learnedFor(this, pkg)
+        val id = node.viewIdResourceName?.substringAfterLast("/")
+        if (id != null && (id in baseSkipViewIds || id in Prefs.learnedFor(this, pkg))) return true
+        val label = (node.text ?: node.contentDescription)?.toString()?.trim()?.lowercase()
+            ?: return false
+        return label in Prefs.learnedLabelsFor(this, pkg)
     }
 
     private fun isCountdownButton(node: AccessibilityNodeInfo): Boolean {

@@ -3,6 +3,8 @@ package com.example.ytskipper
 import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import org.json.JSONArray
+import org.json.JSONObject
 import java.lang.reflect.Type
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -38,6 +40,15 @@ object Prefs {
         "accessibility permission",
         "security alert",
         "screen access",
+        "screen capture",
+        "screen recording",
+        "accessibility data",
+        "accessibility detected",
+        "overlay detected",
+        "obscured by another app",
+        "tapjacking",
+        "monitor your screen",
+        "untrusted app",
         "harmful app",
         "dangerous app"
     )
@@ -64,6 +75,8 @@ object Prefs {
     fun count(c: Context) = sp(c).getInt("count", 0).coerceAtLeast(0)
     fun lock(c: Context) = sp(c).getBoolean("lock", true)
     fun setLock(c: Context, v: Boolean) = sp(c).edit().putBoolean("lock", v).apply()
+    fun oldTheme(c: Context) = sp(c).getBoolean("old_theme", false)
+    fun setOldTheme(c: Context, v: Boolean) = sp(c).edit().putBoolean("old_theme", v).apply()
     fun onboarded(c: Context) = sp(c).getBoolean("onboarded", false)
     fun setOnboarded(c: Context, v: Boolean) = sp(c).edit().putBoolean("onboarded", v).apply()
     fun splashVersion(c: Context) = sp(c).getString("splash_version", "") ?: ""
@@ -212,8 +225,28 @@ object Prefs {
         return if (t.isEmpty() || t.length > 24) null else t
     }
 
-    fun learnFromFeedback(c: Context) {
-        val events = getEvents(c)
+    // A skip we actually clicked is remembered, so later clicks take the fast path.
+    fun autoLearn(c: Context, pkg: String, id: String?, label: String?) {
+        val learned = learnedMap(c)
+        val blocked = blockedMap(c)
+        val learnedLabels = labelMap(c, "learned_labels_v2")
+        val blockedLabels = labelMap(c, "blocked_labels_v2")
+        var changed = false
+        if (id != null && id !in blocked[pkg].orEmpty() &&
+            learned.getOrPut(pkg) { mutableSetOf() }.add(id)
+        ) changed = true
+        val lbl = normLabel(label)
+        if (lbl != null && lbl !in blockedLabels[pkg].orEmpty() &&
+            learnedLabels.getOrPut(pkg) { mutableSetOf() }.add(lbl)
+        ) changed = true
+        if (!changed) return
+        cap(learned)
+        cap(learnedLabels)
+        saveLearnedMap(c, learned)
+        saveLabelMap(c, "learned_labels_v2", learnedLabels)
+    }
+
+    fun learnFromFeedback(c: Context) {        val events = getEvents(c)
         val learned = learnedMap(c)
         val blocked = blockedMap(c)
         val learnedLabels = labelMap(c, "learned_labels_v2")
@@ -411,9 +444,15 @@ object Prefs {
         }
     }
 
-    fun saveBetaReport(c: Context, code: String, skips: Int, events: Int, labels: Int, correct: Int) {
+    fun saveBetaReport(
+        c: Context, code: String, skips: Int, events: Int, labels: Int, correct: Int,
+        igSeen: Int = 0, igWould: Int = 0, igTapped: Int = 0, igPartial: Int = 0,
+        waSeen: Int = 0, waWould: Int = 0, waSwiped: Int = 0, waPartial: Int = 0,
+        learn: String = ""
+    ) {
         val m = betaReports(c).toMutableMap()
-        m[code] = "$skips,$events,$labels,$correct,${System.currentTimeMillis()}"
+        m[code] = "$skips,$events,$labels,$correct,${System.currentTimeMillis()}," +
+            "$igSeen,$igWould,$igTapped,$igPartial,$waSeen,$waWould,$waSwiped,$waPartial,$learn"
         sp(c).edit().putString("beta_reports", gson.toJson(m)).apply()
     }
 
@@ -422,6 +461,8 @@ object Prefs {
         sp(c).edit().putInt("count", 0)
             .putInt("ig_seen", 0).putInt("ig_would", 0).putInt("ig_tapped", 0)
             .putInt("ig_actionable", 0).putInt("ig_partial", 0)
+            .putInt("wa_seen", 0).putInt("wa_would", 0).putInt("wa_swiped", 0)
+            .putInt("wa_partial", 0).putInt("ln_would", 0)
             .apply()
     }
 
@@ -439,6 +480,29 @@ object Prefs {
     fun igPartial(c: Context) = sp(c).getInt("ig_partial", 0)
     fun bumpIgPartial(c: Context) = sp(c).edit().putInt("ig_partial", igPartial(c) + 1).apply()
 
+    // WhatsApp Status: off / learn (count only) / active (swipe left past ad)
+    fun waMode(c: Context) = sp(c).getString("wa_mode", "learn") ?: "learn"
+    fun setWaMode(c: Context, v: String) = sp(c).edit().putString("wa_mode", v).apply()
+    fun waSeen(c: Context) = sp(c).getInt("wa_seen", 0)
+    fun bumpWaSeen(c: Context) = sp(c).edit().putInt("wa_seen", waSeen(c) + 1).apply()
+    fun waWould(c: Context) = sp(c).getInt("wa_would", 0)
+    fun bumpWaWould(c: Context) = sp(c).edit().putInt("wa_would", waWould(c) + 1).apply()
+    fun waSwiped(c: Context) = sp(c).getInt("wa_swiped", 0)
+    fun bumpWaSwiped(c: Context) = sp(c).edit().putInt("wa_swiped", waSwiped(c) + 1).apply()
+    fun waPartial(c: Context) = sp(c).getInt("wa_partial", 0)
+    fun bumpWaPartial(c: Context) = sp(c).edit().putInt("wa_partial", waPartial(c) + 1).apply()
+    fun waDump(c: Context) = sp(c).getString("wa_dump", "") ?: ""
+    fun setWaDump(c: Context, v: String) = sp(c).edit().putString("wa_dump", v.take(8000)).apply()
+
+    // Auto-learning for the fixed social/video app list. One JSON string:
+    // {"reviews":0,"done":false,"apps":{"pkg":{"n":0,"mode":"learn","c":{}}}}
+    fun learnJson(c: Context) = sp(c).getString("learn", "") ?: ""
+    fun setLearnJson(c: Context, v: String) = sp(c).edit().putString("learn", v).apply()
+    fun learnWould(c: Context) = sp(c).getInt("ln_would", 0)
+    fun bumpLearnWould(c: Context) = sp(c).edit().putInt("ln_would", learnWould(c) + 1).apply()
+    fun resetLearnWould(c: Context) = sp(c).edit().putInt("ln_would", 0).apply()
+    fun resetIgWaSeen(c: Context) = sp(c).edit().putInt("ig_seen", 0).putInt("wa_seen", 0).apply()
+
     fun getHourlyCounts(c: Context, hoursBack: Int = 24): IntArray {
         val now = System.currentTimeMillis()
         val hourly = IntArray(hoursBack) { 0 }
@@ -455,5 +519,60 @@ object Prefs {
         val labeled = getEvents(c).filter { it.userLabel != -1 }
         if (labeled.isEmpty()) return 1.0
         return labeled.count { it.userLabel == 1 }.toDouble() / labeled.size
+    }
+
+    // --- Backup / restore / export ---
+    fun countBetween(c: Context, from: Long, to: Long): Int =
+        getTimestamps(c).count { it >= from && it < to }
+
+    fun backupJson(c: Context): String {
+        val root = JSONObject()
+        for ((k, v) in sp(c).all) {
+            val o = JSONObject()
+            when (v) {
+                is Boolean -> { o.put("t", "b"); o.put("v", v) }
+                is Int -> { o.put("t", "i"); o.put("v", v) }
+                is Long -> { o.put("t", "l"); o.put("v", v) }
+                is Float -> { o.put("t", "f"); o.put("v", v.toDouble()) }
+                is String -> { o.put("t", "s"); o.put("v", v) }
+                is Set<*> -> {
+                    val a = JSONArray()
+                    v.forEach { a.put(it.toString()) }
+                    o.put("t", "ss"); o.put("v", a)
+                }
+                else -> continue
+            }
+            root.put(k, o)
+        }
+        root.put("_backup_version", 1)
+        return root.toString(2)
+    }
+
+    fun restoreJson(c: Context, json: String): Int {
+        val root = JSONObject(json)
+        val e = sp(c).edit()
+        e.clear()
+        var n = 0
+        for (k in root.keys()) {
+            if (k.startsWith("_")) continue
+            val o = root.optJSONObject(k) ?: continue
+            when (o.optString("t")) {
+                "b" -> e.putBoolean(k, o.optBoolean("v"))
+                "i" -> e.putInt(k, o.optInt("v"))
+                "l" -> e.putLong(k, o.optLong("v"))
+                "f" -> e.putFloat(k, o.optDouble("v").toFloat())
+                "s" -> e.putString(k, o.optString("v"))
+                "ss" -> {
+                    val a = o.optJSONArray("v") ?: JSONArray()
+                    val set = mutableSetOf<String>()
+                    for (i in 0 until a.length()) set.add(a.optString(i))
+                    e.putStringSet(k, set)
+                }
+                else -> continue
+            }
+            n++
+        }
+        e.apply()
+        return n
     }
 }

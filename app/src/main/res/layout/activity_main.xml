@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -20,9 +21,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingLeft="20dp"
-            android:paddingRight="20dp"
-            android:paddingTop="16dp"
+            android:paddingLeft="24dp"
+            android:paddingRight="24dp"
+            android:paddingTop="20dp"
             android:paddingBottom="32dp">
 
             <!-- ================= HOME ================= -->
@@ -38,7 +39,7 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:layout_marginBottom="20dp">
+                    android:layout_marginBottom="24dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -50,7 +51,7 @@
                             android:id="@+id/greeting"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Welcome back"
+                            android:text="Auto-skips ads on this phone"
                             android:textColor="@color/text_muted"
                             android:textSize="13sp" />
 
@@ -58,11 +59,11 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="AD SKIPPER"
+                            android:text="Ad Skipper"
                             android:textColor="@color/text_primary"
-                            android:textSize="24sp"
-                            android:textStyle="bold"
-                            android:letterSpacing="-0.02" />
+                            android:textSize="22sp"
+                            android:fontFamily="sans-serif-medium"
+                            android:letterSpacing="0" />
                     </LinearLayout>
 
                     <ImageView
@@ -85,11 +86,11 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="ADS SKIPPED"
+                        android:text="Ads skipped"
                         android:textColor="@color/hero_label"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="0.12" />
+                        android:textSize="12sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0" />
 
                     <TextView
                         android:id="@+id/count"
@@ -98,26 +99,36 @@
                         android:layout_marginTop="2dp"
                         android:text="0"
                         android:textColor="@color/hero_text"
-                        android:textSize="68sp"
-                        android:textStyle="bold"
+                        android:textSize="64sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:fontFeatureSettings="tnum"
                         android:letterSpacing="-0.03" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="this week - private by design"
+                        android:text="This week · private by design"
                         android:textColor="@color/hero_sub"
                         android:textSize="13sp" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/agentStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone"
+                    android:textColor="@color/text_muted"
+                    android:textSize="12sp" />
 
                 <!-- Activity card -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
                     app:cardBackgroundColor="@color/surface">
 
                     <LinearLayout
@@ -139,7 +150,7 @@
                                 android:text="Activity"
                                 android:textColor="@color/text_primary"
                                 android:textSize="16sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
 
                             <ImageButton
                                 android:id="@+id/btnShareStats"
@@ -163,18 +174,18 @@
                             android:id="@+id/hourlyChart"
                             android:layout_width="match_parent"
                             android:layout_height="140dp"
-                            android:layout_marginTop="14dp" />
+                            android:layout_marginTop="16dp" />
 
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginTop="14dp"
+                            android:layout_marginTop="16dp"
                             android:background="@color/divider" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
+                            android:layout_marginTop="16dp"
                             android:orientation="horizontal"
                             android:gravity="center_vertical">
 
@@ -193,13 +204,13 @@
                                 android:text="-"
                                 android:textColor="@color/accent"
                                 android:textSize="16sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
                         </LinearLayout>
 
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginTop="14dp"
+                            android:layout_marginTop="16dp"
                             android:background="@color/divider" />
 
                         <TextView
@@ -214,7 +225,7 @@
                             android:id="@+id/milestoneTimeline"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="12dp"
                             android:orientation="vertical" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -223,13 +234,13 @@
                     android:id="@+id/btnShareReport"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
+                    android:layout_height="48dp"
                     android:layout_marginTop="16dp"
                     android:text="Share my activity with the creator"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp"
                     android:visibility="gone"
-                    app:cornerRadius="26dp"
+                    app:cornerRadius="12dp"
                     app:strokeColor="@color/divider" />
 
                 <TextView
@@ -238,7 +249,7 @@
                     android:layout_marginTop="20dp"
                     android:gravity="center"
                     android:lineSpacingExtra="3dp"
-                    android:text="No internet permission - only apps you choose\nNothing stored but your settings"
+                            android:text="No internet permission · only the apps you choose\nNothing stored but your settings"
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -254,9 +265,9 @@
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
                     app:cardBackgroundColor="@color/surface">
 
                     <LinearLayout
@@ -278,16 +289,16 @@
                                 android:text="Apps"
                                 android:textColor="@color/text_primary"
                                 android:textSize="16sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
 
                             <TextView
                                 android:id="@+id/appsCount"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="1 app"
-                                android:textColor="@color/accent"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
                         </LinearLayout>
 
                         <TextView
@@ -312,11 +323,11 @@
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
                             android:layout_marginTop="12dp"
-                            android:text="+ Add app"
-                            android:textColor="@color/accent"
+                            android:text="Add app"
+                            android:textColor="@color/text_primary"
                             android:textSize="14sp"
-                            app:cornerRadius="24dp"
-                            app:strokeColor="@color/accent" />
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -329,12 +340,87 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
+                <!-- Premium animated accuracy trend -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:cardCornerRadius="24dp"
+                    android:layout_marginTop="16dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
+                    app:cardBackgroundColor="@color/surface">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Agent performance"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            android:fontFamily="sans-serif-medium" />
+
+                        <com.example.ytskipper.AgentPerfView
+                            android:id="@+id/agentPerf"
+                            android:layout_width="match_parent"
+                            android:layout_height="170dp"
+                            android:layout_marginTop="12dp" />
+
+                        <TextView
+                            android:id="@+id/perfSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="No labeled skips yet"
+                            android:textColor="@color/text_muted"
+                            android:textSize="12sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnReportMiss"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:text="Missed ad"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13sp"
+                                app:cornerRadius="12dp"
+                                app:strokeColor="@color/divider" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnReportWrong"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_marginStart="12dp"
+                                android:layout_weight="1"
+                                android:text="Wrong click"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13sp"
+                                app:cornerRadius="12dp"
+                                app:strokeColor="@color/divider" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/improveCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
                     app:cardBackgroundColor="@color/surface">
 
                     <LinearLayout
@@ -349,21 +435,13 @@
                             android:text="Improve accuracy"
                             android:textColor="@color/text_primary"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Label what the skipper did so it gets more accurate"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="horizontal"
-                            android:layout_marginTop="18dp">
+                            android:layout_marginTop="20dp">
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -386,7 +464,7 @@
                                     android:text="-"
                                     android:textColor="@color/text_primary"
                                     android:textSize="22sp"
-                                    android:textStyle="bold" />
+                                    android:fontFamily="sans-serif-medium" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -410,7 +488,7 @@
                                     android:text="0"
                                     android:textColor="@color/text_primary"
                                     android:textSize="22sp"
-                                    android:textStyle="bold" />
+                                    android:fontFamily="sans-serif-medium" />
                             </LinearLayout>
                         </LinearLayout>
 
@@ -418,19 +496,19 @@
                             android:id="@+id/btnTrain"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="match_parent"
-                            android:layout_height="52dp"
-                            android:layout_marginTop="18dp"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="20dp"
                             android:text="Review skips"
-                            android:textColor="@color/accent"
+                            android:textColor="@color/text_primary"
                             android:textSize="15sp"
-                            app:cornerRadius="26dp"
-                            app:strokeColor="@color/accent" />
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
 
                         <TextView
                             android:id="@+id/trainEmpty"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="18dp"
+                            android:layout_marginTop="20dp"
                             android:text="No skips recorded yet.\nBrowse YouTube — every ad skip shows up here so you can review and label it. Labels make the skipper faster and more accurate."
                             android:textColor="@color/text_muted"
                             android:textSize="12sp"
@@ -440,6 +518,77 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <!-- More ad formats and auto-learning -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/moreAdsCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
+                    app:cardBackgroundColor="@color/surface">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="More ads"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            android:fontFamily="sans-serif-medium" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnIgMode"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="12dp"
+                            android:text="Instagram · Learn"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnWaMode"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="8dp"
+                            android:text="WhatsApp · Learn"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
+
+                        <TextView
+                            android:id="@+id/moreStats"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="No ad labels seen yet"
+                            android:textColor="@color/text_muted"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/learnLine"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Auto-learning: 0/250 reviews"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/appBreakdownCard"
                     android:layout_width="match_parent"
@@ -447,9 +596,9 @@
                     android:layout_marginTop="16dp"
                     android:visibility="gone"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp">
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -463,22 +612,13 @@
                             android:text="Where the agent works"
                             android:textColor="@color/text_primary"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Top apps by skips"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
-
-                        <LinearLayout
-                            android:id="@+id/appBreakdownRows"
+                        <com.example.ytskipper.AppBreakdownView
+                            android:id="@+id/appBreakdownGraph"
                             android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:orientation="vertical" />
+                            android:layout_height="180dp"
+                            android:layout_marginTop="12dp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -486,9 +626,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
                     app:cardBackgroundColor="@color/surface">
 
                     <LinearLayout
@@ -503,20 +643,12 @@
                             android:text="Milestone history"
                             android:textColor="@color/text_primary"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Milestones unlocked over time"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="18dp"
+                            android:layout_marginTop="20dp"
                             android:orientation="horizontal">
 
                             <LinearLayout
@@ -528,10 +660,10 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="THIS WEEK"
+                                    android:text="This week"
                                     android:textColor="@color/text_muted"
-                                    android:textSize="11sp"
-                                    android:letterSpacing="0.08" />
+                                    android:textSize="12sp"
+                                    android:letterSpacing="0" />
 
                                 <TextView
                                     android:id="@+id/mHistWeek"
@@ -541,7 +673,7 @@
                                     android:text="0"
                                     android:textColor="@color/text_primary"
                                     android:textSize="22sp"
-                                    android:textStyle="bold" />
+                                    android:fontFamily="sans-serif-medium" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -553,10 +685,10 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="THIS MONTH"
+                                    android:text="This month"
                                     android:textColor="@color/text_muted"
-                                    android:textSize="11sp"
-                                    android:letterSpacing="0.08" />
+                                    android:textSize="12sp"
+                                    android:letterSpacing="0" />
 
                                 <TextView
                                     android:id="@+id/mHistMonth"
@@ -566,7 +698,7 @@
                                     android:text="0"
                                     android:textColor="@color/text_primary"
                                     android:textSize="22sp"
-                                    android:textStyle="bold" />
+                                    android:fontFamily="sans-serif-medium" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -578,10 +710,10 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="THIS YEAR"
+                                    android:text="This year"
                                     android:textColor="@color/text_muted"
-                                    android:textSize="11sp"
-                                    android:letterSpacing="0.08" />
+                                    android:textSize="12sp"
+                                    android:letterSpacing="0" />
 
                                 <TextView
                                     android:id="@+id/mHistYear"
@@ -591,7 +723,7 @@
                                     android:text="0"
                                     android:textColor="@color/text_primary"
                                     android:textSize="22sp"
-                                    android:textStyle="bold" />
+                                    android:fontFamily="sans-serif-medium" />
                             </LinearLayout>
                         </LinearLayout>
 
@@ -618,9 +750,9 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp">
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -634,24 +766,16 @@
                             android:text="Beta testers"
                             android:textColor="@color/text_primary"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Paste a tester's report to see their activity and train the agent"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:id="@+id/betaSummary"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:textColor="@color/accent"
+                            android:layout_marginTop="16dp"
+                            android:textColor="@color/text_secondary"
                             android:textSize="13sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <LinearLayout
                             android:id="@+id/betaCodeRows"
@@ -665,14 +789,6 @@
                             android:layout_height="1dp"
                             android:layout_marginTop="16dp"
                             android:background="@color/divider" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:text="Paste a beta report"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
 
                         <EditText
                             android:id="@+id/reportText"
@@ -696,9 +812,10 @@
                             android:layout_marginTop="12dp"
                             android:text="Add report"
                             android:textSize="14sp"
-                            android:textStyle="bold"
-                            app:backgroundTint="@color/red"
-                            app:cornerRadius="24dp" />
+                            android:fontFamily="sans-serif-medium"
+                            android:textColor="@color/bg"
+                            app:backgroundTint="@color/text_primary"
+                            app:cornerRadius="12dp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -708,9 +825,9 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp">
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -718,30 +835,43 @@
                         android:orientation="vertical"
                         android:padding="20dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Security alerts"
-                            android:textColor="@color/text_primary"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="When another app warns about accessibility, the agent snoozes itself for 15 minutes and resumes on its own"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Security alerts"
+                                android:textColor="@color/text_primary"
+                                android:textSize="16sp"
+                                android:fontFamily="sans-serif-medium" />
+
+                            <TextView
+                                android:id="@+id/btnAlertInfo"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:gravity="center"
+                                android:text="i"
+                                android:textColor="@color/text_muted"
+                                android:textSize="14sp"
+                                android:fontFamily="sans-serif-medium"
+                                android:background="@drawable/bg_info"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/alertSummary"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
-                            android:textColor="@color/accent"
+                            android:textColor="@color/text_secondary"
                             android:textSize="13sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <LinearLayout
                             android:id="@+id/alertPhraseRows"
@@ -755,18 +885,18 @@
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="44dp"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="12dp"
                             android:text="Add phrase"
-                            android:textColor="@color/accent"
+                            android:textColor="@color/text_primary"
                             android:textSize="13sp"
-                            app:cornerRadius="22dp"
-                            app:strokeColor="@color/accent" />
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/alertSwitch"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="12dp"
                             android:text="Auto-snooze on warnings"
                             android:textColor="@color/text_primary"
                             android:textSize="14sp" />
@@ -786,9 +916,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
                     app:cardBackgroundColor="@color/surface">
 
                     <LinearLayout
@@ -806,8 +936,8 @@
                             android:gravity="center_vertical"
                             android:paddingLeft="20dp"
                             android:paddingRight="20dp"
-                            android:paddingTop="14dp"
-                            android:paddingBottom="14dp">
+                            android:paddingTop="16dp"
+                            android:paddingBottom="16dp">
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -851,7 +981,7 @@
                             android:orientation="vertical"
                             android:paddingLeft="20dp"
                             android:paddingRight="20dp"
-                            android:paddingTop="14dp"
+                            android:paddingTop="16dp"
                             android:paddingBottom="6dp">
 
                             <LinearLayout
@@ -873,9 +1003,9 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="300 ms"
-                                    android:textColor="@color/accent"
+                                    android:textColor="@color/text_primary"
                                     android:textSize="14sp"
-                                    android:textStyle="bold" />
+                                    android:fontFamily="sans-serif-medium" />
                             </LinearLayout>
 
                             <com.google.android.material.slider.Slider
@@ -904,8 +1034,8 @@
                             android:gravity="center_vertical"
                             android:paddingLeft="20dp"
                             android:paddingRight="20dp"
-                            android:paddingTop="14dp"
-                            android:paddingBottom="14dp">
+                            android:paddingTop="16dp"
+                            android:paddingBottom="16dp">
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -942,9 +1072,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
                     app:cardBackgroundColor="@color/surface">
 
                     <LinearLayout
@@ -966,16 +1096,16 @@
                                 android:text="Permissions"
                                 android:textColor="@color/text_primary"
                                 android:textSize="16sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
 
                             <TextView
                                 android:id="@+id/accessStatus"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Off"
-                                android:textColor="@color/accent"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
                         </LinearLayout>
 
                         <TextView
@@ -989,19 +1119,20 @@
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnAccessibility"
                             android:layout_width="match_parent"
-                            android:layout_height="52dp"
+                            android:layout_height="48dp"
                             android:layout_marginTop="12dp"
                             android:text="Open accessibility settings"
                             android:textSize="15sp"
-                            android:textColor="@color/on_accent"
-                            app:backgroundTint="@color/accent"
-                            app:cornerRadius="26dp" />
+                            android:fontFamily="sans-serif-medium"
+                            android:textColor="@color/bg"
+                            app:backgroundTint="@color/text_primary"
+                            app:cornerRadius="12dp" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:text="No internet - no dangerous permissions"
+                            android:layout_marginTop="12dp"
+                            android:text="No internet · no dangerous permissions"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -1012,9 +1143,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
                     app:cardBackgroundColor="@color/surface">
 
                     <LinearLayout
@@ -1036,16 +1167,16 @@
                                 android:text="Security"
                                 android:textColor="@color/text_primary"
                                 android:textSize="16sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
 
                             <TextView
                                 android:id="@+id/securityStatus"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Verifying..."
-                                android:textColor="@color/accent"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
                         </LinearLayout>
 
                         <TextView
@@ -1068,13 +1199,151 @@
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="12dp"
                             android:text="Allow notifications"
-                            android:textColor="@color/accent"
+                            android:textColor="@color/text_primary"
                             android:textSize="14sp"
                             android:visibility="gone"
-                            app:cornerRadius="24dp"
-                            app:strokeColor="@color/accent" />
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Appearance -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    app:cardBackgroundColor="@color/surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Appearance"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            android:fontFamily="sans-serif-medium" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Choose your theme"
+                            android:textColor="@color/text_muted"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButtonToggleGroup
+                            android:id="@+id/themeGroup"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            app:singleSelection="true"
+                            app:selectionRequired="true">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnThemeCurrent"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:text="Blackout"
+                                android:textColor="@color/text_primary"
+                                android:textSize="12sp"
+                                app:cornerRadius="12dp"
+                                app:strokeColor="@color/divider" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnThemeOld"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:text="Whiteout"
+                                android:textColor="@color/text_primary"
+                                android:textSize="12sp"
+                                app:cornerRadius="12dp"
+                                app:strokeColor="@color/divider" />
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Data -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    app:cardBackgroundColor="@color/surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Your data"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            android:fontFamily="sans-serif-medium" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Back up or restore your settings and learning"
+                            android:textColor="@color/text_muted"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnBackup"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="16dp"
+                            android:text="Backup settings &amp; learning"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnRestore"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="12dp"
+                            android:text="Restore from backup"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
+
+                        <TextView
+                            android:id="@+id/dataStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/bg_status"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="14dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -1084,9 +1353,9 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp">
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -1107,21 +1376,21 @@
                                 android:text="Privacy"
                                 android:textColor="@color/text_primary"
                                 android:textSize="16sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="100% offline"
-                                android:textColor="@color/accent"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
                         </LinearLayout>
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="12dp"
                             android:lineSpacingExtra="6dp"
                             android:text="No INTERNET permission - the app physically cannot send anything.\nNo tracking, analytics, ads or accounts.\nAccessibility reads skip buttons in apps you added, and scans on-screen text for security-warning phrases so the agent can step back. Nothing it reads is stored or sent.\nNo screen overlays; screenshots of this app are blocked.\nYour name, counts and settings stay on this phone."
                             android:textColor="@color/text_muted"
@@ -1139,7 +1408,7 @@
                     android:text="Reset counter"
                     android:textColor="@color/accent"
                     android:textSize="15sp"
-                    app:cornerRadius="28dp" />
+                    app:cornerRadius="12dp" />
             </LinearLayout>
 
             <!-- ================= UPDATES ================= -->
@@ -1153,9 +1422,9 @@
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:cardCornerRadius="24dp"
+                    app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="0dp"
+                    app:strokeWidth="1dp" app:strokeColor="@color/divider"
                     app:cardBackgroundColor="@color/surface">
 
                     <LinearLayout
@@ -1177,16 +1446,16 @@
                                 android:text="Updates"
                                 android:textColor="@color/text_primary"
                                 android:textSize="16sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
 
                             <TextView
                                 android:id="@+id/versionText"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="v-"
-                                android:textColor="@color/accent"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp"
-                                android:textStyle="bold" />
+                                android:fontFamily="sans-serif-medium" />
                         </LinearLayout>
 
                         <TextView
@@ -1204,17 +1473,17 @@
                             android:layout_height="48dp"
                             android:layout_marginTop="12dp"
                             android:text="Get latest version"
-                            android:textColor="@color/accent"
+                            android:textColor="@color/text_primary"
                             android:textSize="14sp"
-                            app:cornerRadius="24dp"
-                            app:strokeColor="@color/accent" />
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/divider" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
                             android:layout_gravity="center"
-                            android:text="Build By - SUSHANT ATHAVALE"
+                            android:text="Built by Sushant Athavale"
                             android:textAppearance="@style/Cinematic" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>

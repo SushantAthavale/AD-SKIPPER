@@ -19,27 +19,20 @@ object InstaAds {
     const val PKG = "com.instagram.android"
     private const val TAG = "InstaAds"
 
-    private const val SCAN_MS = 400L
-    private const val POLL_MS = 450L
+    private const val SCAN_MS = 250L
+    private const val POLL_MS = 250L
     private const val IDLE_STOP_MS = 8000L
     private const val MAX_NODES = 2500
     private const val MAX_SWIPES_PER_MINUTE = 8
-    private const val SWIPE_PAUSE_MS = 1200L
-    private const val RECHECK_MS = 600L
+    private const val SWIPE_PAUSE_MS = 800L
+    private const val RECHECK_MS = 150L
     private const val PARTIAL_COOLDOWN_MS = 5000L
     private const val MAX_LABEL = 24
 
     private const val RIGHT_X = 0.80f
     private const val BOTTOM_Y = 0.75f
 
-    private val adLabel = Regex(
-        "^\\s*(ad|annonce|anuncio|anzeige|pubblicità|publicidad|advertisement|sponsored|реклама|广告)\\s*$",
-        RegexOption.IGNORE_CASE
-    )
-    private val ctaLabel = Regex(
-        "^\\s*(learn more|shop now|install now|sign up|download|get offer|book now|apply now|contact us|subscribe|order now)\\s*$",
-        RegexOption.IGNORE_CASE
-    )
+    private val adLabel = Regex("^\\s*ad\\s*$", RegexOption.IGNORE_CASE)
 
     private val handler = Handler(Looper.getMainLooper())
     private val swipes = ArrayDeque<Long>()
@@ -50,7 +43,6 @@ object InstaAds {
     private var lastPartial = 0L
     private var inAd = false
     private var acted = false
-    private var niCounted = false
     private var stable = 0
     private var clear = 0
     private var busy = false
@@ -71,7 +63,7 @@ object InstaAds {
     }
 
     fun effectiveMode(c: android.content.Context): String {
-        if (BuildConfig.FLAVOR == "beta") return "learn"
+        if (BuildConfig.FLAVOR == "beta") return Config.IG_MODE_TESTERS
         val m = Prefs.igMode(c)
         return if (m in MODES) m else "learn"
     }
@@ -81,8 +73,6 @@ object InstaAds {
     private class Scan(
         var ad: Boolean = false,
         var stray: Boolean = false,
-        var cta: Boolean = false,
-        var ni: Boolean = false,
         var editText: Boolean = false,
         var nodes: Int = 0
     )
@@ -116,7 +106,7 @@ object InstaAds {
         track(service, mode, r)
         if (now - lastDebug > 5000) {
             lastDebug = now
-            Log.d(TAG, "scan nodes=${r.nodes} ad=${r.ad} stray=${r.stray} cta=${r.cta} ni=${r.ni} edit=${r.editText} mode=$mode inAd=$inAd")
+            Log.d(TAG, "scan nodes=${r.nodes} ad=${r.ad} stray=${r.stray} edit=${r.editText} mode=$mode inAd=$inAd")
         }
     }
 
@@ -146,12 +136,6 @@ object InstaAds {
                         out.stray = true
                         Log.d(TAG, "ad label '${label}' rejected at ${"%.2f".format(rect.centerX() / w)},${"%.2f".format(rect.centerY() / h)} nodes=$seen")
                     }
-                } else if (label.equals("sponsored", true)) {
-                    out.stray = true
-                } else if (ctaLabel.matches(label)) {
-                    out.cta = true
-                } else if (label.equals("not interested", true)) {
-                    out.ni = true
                 }
             }
             for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
@@ -162,7 +146,7 @@ object InstaAds {
 
     private fun track(service: AccessibilityService, mode: String, r: Scan) {
         val ad = r.ad && !r.editText
-        if (r.stray || (r.cta && !ad)) {
+        if (r.stray) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastPartial >= PARTIAL_COOLDOWN_MS) {
                 lastPartial = now
@@ -174,7 +158,6 @@ object InstaAds {
             if (ad) {
                 inAd = true
                 acted = false
-                niCounted = false
                 stable = 1
                 clear = 0
                 Prefs.bumpIgSeen(service)
@@ -194,10 +177,6 @@ object InstaAds {
                 stable = 0
                 clear = 0
             }
-        }
-        if (inAd && r.ni && !niCounted) {
-            niCounted = true
-            Prefs.bumpIgActionable(service)
         }
         if (inAd && ad && !acted && stable >= 2 && clear == 0) {
             acted = true
@@ -256,7 +235,6 @@ object InstaAds {
         acted = false
         stable = 0
         clear = 0
-        niCounted = false
         lastScan = SystemClock.elapsedRealtime() + SWIPE_PAUSE_MS
     }
 }

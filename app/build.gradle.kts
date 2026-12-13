@@ -19,16 +19,11 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-    // Two separate installs: "stable" = main AD SKIPPER, "beta" = test build for testers
+    // Single install: "stable" = main AD SKIPPER
     flavorDimensions += "channel"
     productFlavors {
         create("stable") {
             dimension = "channel"
-        }
-        create("beta") {
-            dimension = "channel"
-            applicationIdSuffix = ".beta"
-            versionNameSuffix = "-beta"
         }
     }
     compileOptions {

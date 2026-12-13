@@ -29,28 +29,28 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="40dp"
-            android:letterSpacing="0.18"
-            android:text="STEP 1 OF 4"
+            android:letterSpacing="0"
+            android:text="Step 1 of 4"
             android:textColor="@color/text_muted"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textSize="12sp"
+            android:fontFamily="sans-serif-medium" />
 
         <LinearLayout
             android:id="@+id/onbDots"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="16dp"
             android:orientation="horizontal" />
 
         <TextView
             android:id="@+id/onbTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="30dp"
+            android:layout_marginTop="32dp"
             android:lineSpacingExtra="4dp"
             android:textColor="@color/text_primary"
             android:textSize="32sp"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-medium" />
 
         <TextView
             android:id="@+id/onbSub"
@@ -65,9 +65,9 @@
             android:id="@+id/onbAccess"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="16dp"
             android:textSize="14sp"
-            android:textStyle="bold"
+            android:fontFamily="sans-serif-medium"
             android:visibility="gone" />
 
         <com.google.android.material.textfield.TextInputLayout
@@ -75,7 +75,7 @@
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="30dp"
+            android:layout_marginTop="32dp"
             android:hint="Username"
             android:visibility="gone"
             app:boxStrokeColor="@color/accent"
@@ -99,19 +99,20 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/onbPrimary"
             android:layout_width="match_parent"
-            android:layout_height="58dp"
+            android:layout_height="48dp"
             android:text="Get started"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            app:backgroundTint="@color/red"
-            app:cornerRadius="29dp" />
+            android:textSize="15sp"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/bg"
+            app:backgroundTint="@color/text_primary"
+            app:cornerRadius="12dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/onbSecondary"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:text="Skip setup"
             android:textColor="@color/text_muted"
             android:textSize="14sp" />

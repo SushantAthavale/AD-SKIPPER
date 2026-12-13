@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Graphite ramp: quiet chrome, one red signal, warmth kept in the logo -->
+    <color name="glacial_tint">#EDEDED</color>
+    <color name="tropical_cyclone">#2A2A2C</color>
+    <color name="wethersfield_moss">#85858B</color>
+    <color name="moss_dark">#2A2A2C</color>
+    <color name="siberian_green">#232325</color>
+    <color name="carbon_fiber">#1D1C1D</color>
+
+    <!-- Derived surfaces -->
+    <color name="near_black">#0F0F10</color>
+    <color name="card">#19191B</color>
+
+    <!-- Hero -->
+    <color name="hero_text">#EDEDED</color>
+    <color name="hero_label">@color/text_secondary</color>
+    <color name="hero_sub">#A1A1A6</color>
+
+    <!-- Semantic -->
+    <color name="bg">#141415</color>
+    <color name="surface">@color/card</color>
+    <color name="surface_alt">#232325</color>
+    <color name="surface_container">#0F0F10</color>
+    <color name="surface_container_high">#202022</color>
+    <color name="hero_bg">#202022</color>
+    <color name="text_primary">#EDEDED</color>
+    <color name="text_secondary">#A1A1A6</color>
+    <color name="text_muted">@color/wethersfield_moss</color>
+    <color name="divider">#2A2A2C</color>
+    <color name="accent">@color/red</color>
+    <color name="on_accent">#141415</color>
+    <color name="white">#FFFFFF</color>
+    <color name="good">#34C759</color>
+    <color name="warn">#FF9500</color>
+
+    <!-- Red (skip signal): charts, focus, the one key figure -->
+    <color name="red">#FF3B30</color>
+    <color name="splash_bg">#1D1C1D</color>
+</resources>

@@ -4,6 +4,7 @@
 
     <!-- Guarantee this app can never touch the internet, even via a library -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <!-- Lets the app list installed apps so the user can pick which to support -->
@@ -35,6 +36,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".AppsActivity"
+            android:exported="false"
+            android:filterTouchesWhenObscured="true"
+            android:label="Learned apps" />
+
         <service
             android:name=".SkipService"
             android:exported="true"
@@ -56,5 +63,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <receiver
+            android:name=".WeeklySummary"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

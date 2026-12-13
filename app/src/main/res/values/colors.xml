@@ -1,33 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Simple + clean + premium palette: WHITE + DARK BLACK (background) + GRAY + RED (graph + buttons) -->
-    <color name="glacial_tint">#F6F6F6</color>       <!-- Cascading White (app logo) -->
-    <color name="tropical_cyclone">#907783</color>   <!-- Magic Gem (app logo, unchanged) -->
-    <color name="wethersfield_moss">#9A9A9A</color>  <!-- Gray (muted text) -->
-    <color name="moss_dark">#2A2A2A</color>          <!-- Gray (outline/divider) -->
-    <color name="siberian_green">#2A2829</color>     <!-- derived container -->
-    <color name="carbon_fiber">#1D1C1D</color>       <!-- Warm Onyx (app logo, unchanged) -->
+    <!-- Whiteout: paper-light ramp, graphite ink, one red signal -->
+    <color name="glacial_tint">#21201E</color>
+    <color name="tropical_cyclone">#D9D8D5</color>
+    <color name="wethersfield_moss">#959695</color>
+    <color name="moss_dark">#D9D8D5</color>
+    <color name="siberian_green">#ECEBE8</color>
+    <color name="carbon_fiber">#F4F3F1</color>
 
     <!-- Derived surfaces -->
-    <color name="near_black">#0A0A0A</color>         <!-- Dark black background -->
-    <color name="card">#1A1A1A</color>               <!-- Gray card surface -->
+    <color name="near_black">#FBFBFB</color>
+    <color name="card">#FFFFFF</color>
 
     <!-- Hero -->
-    <color name="hero_text">#FFFFFF</color>
-    <color name="hero_label">@color/red</color>
-    <color name="hero_sub">#9A9A9A</color>
+    <color name="hero_text">#21201E</color>
+    <color name="hero_label">@color/text_secondary</color>
+    <color name="hero_sub">#4F4E4C</color>
 
     <!-- Semantic -->
-    <color name="bg">@color/near_black</color>
+    <color name="bg">#FBFBFB</color>
     <color name="surface">@color/card</color>
-    <color name="text_primary">@color/white</color>
-    <color name="text_secondary">@color/wethersfield_moss</color>
+    <color name="surface_alt">#F4F3F1</color>
+    <color name="surface_container">#F6F5F3</color>
+    <color name="surface_container_high">#F1F0ED</color>
+    <color name="hero_bg">#E5E6EA</color>
+    <color name="text_primary">#21201E</color>
+    <color name="text_secondary">#4F4E4C</color>
     <color name="text_muted">@color/wethersfield_moss</color>
-    <color name="divider">@color/moss_dark</color>
+    <color name="divider">#E7E6E3</color>
     <color name="accent">@color/red</color>
-    <color name="on_accent">@color/white</color>
+    <color name="on_accent">#FFFFFF</color>
     <color name="white">#FFFFFF</color>
+    <color name="good">#2E7D32</color>
+    <color name="warn">#A15C00</color>
 
-    <!-- Red (graph + buttons) -->
-    <color name="red">#FF3B30</color>
+    <!-- Red (skip signal): charts, focus, the one key figure -->
+    <color name="red">#1D1C1D</color>
+    <color name="splash_bg">#1D1C1D</color>
 </resources>

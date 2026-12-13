@@ -11,7 +11,7 @@
     <item
         android:id="@+id/navTrain"
         android:icon="@drawable/ic_nav_train"
-        android:title="Train" />
+        android:title="Learn" />
     <item
         android:id="@+id/navSettings"
         android:icon="@drawable/ic_nav_settings"
