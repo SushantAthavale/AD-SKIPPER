@@ -88,6 +88,12 @@ object Prefs {
 
     fun alertAutoSnooze(c: Context) = sp(c).getBoolean("alert_auto_snooze", true)
     fun setAlertAutoSnooze(c: Context, v: Boolean) = sp(c).edit().putBoolean("alert_auto_snooze", v).apply()
+
+    fun safeGuard(c: Context) = sp(c).getBoolean("safe_guard", true)
+    fun setSafeGuard(c: Context, v: Boolean) = sp(c).edit().putBoolean("safe_guard", v).apply()
+
+    fun weeklyRecapAt(c: Context) = sp(c).getLong("weekly_recap_at", 0L)
+    fun setWeeklyRecapAt(c: Context, v: Long) = sp(c).edit().putLong("weekly_recap_at", v).apply()
     fun alertHits(c: Context) = sp(c).getInt("alert_hits", 0).coerceAtLeast(0)
     fun bumpAlertHits(c: Context) = sp(c).edit().putInt("alert_hits", alertHits(c) + 1).apply()
     fun delay(c: Context) = sp(c).getInt("delay", 300).coerceIn(0, 2000)

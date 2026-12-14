@@ -28,7 +28,7 @@ class WeeklySummary : BroadcastReceiver() {
         fun schedule(c: Context) {
             val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val cal = Calendar.getInstance().apply {
-                set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+                set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
                 set(Calendar.HOUR_OF_DAY, 9)
                 set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0)
@@ -56,15 +56,21 @@ class WeeklySummary : BroadcastReceiver() {
                 c, 904, Intent(c, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val share = PendingIntent.getActivity(
+                c, 905,
+                Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_SHARE_CARD, true),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             val mins = maxOf(1, n * 4L / 60)
             val ads = if (n == 1) "1 ad" else "$n ads"
             val text = "You skipped $ads last week - about $mins min saved."
             val b = NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_summary)
-                .setContentTitle("Weekly summary")
+                .setContentTitle("Weekly recap")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(open)
+                .addAction(0, "Share card", share)
                 .setAutoCancel(true)
             nm.notify(ID, b.build())
         }

@@ -25,6 +25,15 @@ object Config {
 
     fun isLearnApp(pkg: String): Boolean = pkg in LEARN_APPS
 
+    // Banking / UPI / wallet apps often warn "accessibility service detected" and
+    // ask users to disable it. The skipper simply goes idle while these are open.
+    private val SENSITIVE = Regex(
+        "bank|upi|paytm|phonepe|gpay|google\\.android\\.apps\\.nbu|wallet|hdfc|icici|axis|kotak|sbi|idfc|" +
+            "yesbank|fampay|cred|jupiter|slice|mobikwik|freecharge|razorpay|cashfree|money|finance|pay"
+    )
+
+    fun isSensitive(pkg: String): Boolean = pkg != "com.example.ytskipper" && SENSITIVE.containsMatchIn(pkg)
+
     fun appName(pkg: String): String = when (pkg) {
         "com.facebook.katana" -> "Facebook"
         "com.facebook.lite" -> "Facebook Lite"

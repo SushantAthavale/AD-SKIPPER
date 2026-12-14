@@ -36,6 +36,38 @@ All builds are signed APKs you can install directly (enable "Install unknown app
 
 See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SKIPPER/releases).
 
+### Install says "restricted" or "app not installed"?
+
+AD SKIPPER is installed directly (sideloaded), so Android's Play Protect can block it.
+It is the same APK every time — a false positive, not malware. Two steps fix it:
+
+**1. Allow the install in Play Protect**
+1. Open **Play Store**
+2. Tap your **profile** (top right) → **Play Protect**
+3. Tap the **gear** (top right) → **Settings**
+4. Turn off **Scan apps with Play Protect**
+5. Install AD SKIPPER again, then turn scanning back on if you like
+
+**2. Allow restricted settings for AD SKIPPER**
+1. Open **Settings** → **Apps** → **AD SKIPPER**
+2. Tap the **three dots** (top right) → **Allow restricted settings**
+3. Open AD SKIPPER and enable Accessibility when asked
+
+If the app still shows "app not installed", uninstall any older copy first, then retry.
+
+### Bank / UPI apps warn about accessibility?
+
+Banking and payment apps block or warn about *any* app using Accessibility, even ones
+that just tap "Skip" on ads. AD SKIPPER handles this itself:
+
+- It **goes idle automatically** in bank, UPI, and wallet apps — it never reads or taps anything there.
+- The status notification says *"Standing by · <App> open"* so you can see it.
+- You can turn this off in **Settings → Pause in banking apps**.
+
+If a bank app still refuses, switch AD SKIPPER off in **Settings → Accessibility** while
+using that app; skipping resumes when you turn it back on.
+
+
 ---
 
 ## Why AD SKIPPER
@@ -45,8 +77,7 @@ See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SK
 | **Self-training, not per-app** | One engine works across every app — no hardcoded app list. Successful skips teach it the view IDs and labels it should reuse. |
 | **Learns without setup** | No review screens to fill. Report a missed or wrong skip and it adjusts in the background. |
 | **100% local** | No INTERNET permission. No accounts, analytics, telemetry, or cloud. |
-| **Respects your control** | Pause, resume, and snooze (1 action) right on Home, plus standby when a security warning is detected. |
-| **Transparent** | Every skip is counted, listed, and available to review or correct. |
+| **Respects your control** | Pause, resume, and snooze (1 action) right on Home, plus standby when a security warning is detected. || **Transparent** | Every skip is counted, listed, and available to review or correct. |
 
 ## Features
 
@@ -60,6 +91,7 @@ See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SK
 - Self-training view IDs + text labels per app
 - Cross-app label library shared between apps
 - Pause / resume + snooze from Home
+- Recent activity list + weekly recap
 - Milestone tracking and history
 - Per-app skip breakdown
 - App picker with search
@@ -72,6 +104,8 @@ See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SK
 - Shareable stats card (image export)
 - Security stand-down with alert notification
 - One-tap "Not a warning" alert correction
+- Auto-idle in banking, UPI and wallet apps
+- Built-in install & banking troubleshooting help
 - "Missed ad" / "Wrong click" feedback
 - Lightweight status notification
 - Dark and Whiteout themes

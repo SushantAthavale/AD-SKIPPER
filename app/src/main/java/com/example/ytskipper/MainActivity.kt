@@ -61,6 +61,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     companion object {
         private var lastPage: Int? = null
+        const val EXTRA_SHARE_CARD = "share_card"
     }
 
     private val isBeta = BuildConfig.FLAVOR == "beta"
@@ -69,6 +70,7 @@ class MainActivity : Activity() {
     private lateinit var hourlyChart: SkipChartView
     private lateinit var milestoneTimeline: LinearLayout
     private lateinit var cycleLabel: TextView
+    private lateinit var recentList: LinearLayout
     private lateinit var controlStatus: TextView
     private lateinit var btnPause: MaterialButton
     private lateinit var btnSnooze: MaterialButton
@@ -84,6 +86,7 @@ class MainActivity : Activity() {
     private var countAnimator: ValueAnimator? = null
     private var authAt = 0L
     private var authInProgress = false
+    private var shareOnBuild = false
     private val AUTH_WINDOW_MS = 60_000L
     private val REQ_BACKUP = 501
     private val REQ_RESTORE = 502
@@ -108,12 +111,17 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         }
         WeeklySummary.schedule(this)
+        shareOnBuild = intent?.getBooleanExtra(EXTRA_SHARE_CARD, false) == true
         ensureAuth()
     }
 
     override fun onResume() {
         super.onResume()
-        if (built) { ensureAuth(); refresh(); populatePermissions(); populateTrain(); if (allowCongrats) showPendingCongrats() }
+        if (built) {
+            ensureAuth(); refresh(); populatePermissions(); populateTrain()
+            if (allowCongrats) showPendingCongrats()
+            maybeShowWeeklyRecap()
+        }
         handler.post(liveTicker)
     }
 
@@ -244,6 +252,7 @@ class MainActivity : Activity() {
         hourlyChart = findViewById(R.id.hourlyChart)
         milestoneTimeline = findViewById(R.id.milestoneTimeline)
         cycleLabel = findViewById(R.id.cycleLabel)
+        recentList = findViewById(R.id.recentList)
         controlStatus = findViewById(R.id.controlStatus)
         btnPause = findViewById(R.id.btnPause)
         btnSnooze = findViewById(R.id.btnSnooze)
@@ -319,6 +328,12 @@ class MainActivity : Activity() {
         findViewById<MaterialButton>(R.id.btnAccessibility).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+        findViewById<MaterialSwitch>(R.id.safeAppsSwitch).apply {
+            isChecked = Prefs.safeGuard(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setSafeGuard(this@MainActivity, v) }
+        }
+        findViewById<MaterialButton>(R.id.btnHelp).setOnClickListener { showHelp() }
+        findViewById<MaterialButton>(R.id.btnWeeklyRecap).setOnClickListener { showWeeklyRecap(manual = true) }
         findViewById<MaterialButton>(R.id.btnAddPhrase).setOnClickListener { showAddPhraseDialog() }
         findViewById<MaterialButton>(R.id.btnReportMiss).setOnClickListener { reportMissedAd() }
         findViewById<MaterialButton>(R.id.btnReportWrong).setOnClickListener { reportWrongClick() }
@@ -416,6 +431,10 @@ class MainActivity : Activity() {
             else if (isBeta && !Prefs.betaApproved(this)) showCodeGate()
             else showPendingCongrats()
         }, if (showIntro) 4800L else 500L)
+        if (shareOnBuild) {
+            shareOnBuild = false
+            window.decorView.postDelayed({ if (built) shareStats() }, if (showIntro) 5200L else 1200L)
+        }
     }
 
     // First-run guide: modern full-screen overlay, 4 steps
@@ -470,6 +489,7 @@ class MainActivity : Activity() {
         overlay.findViewById<View>(R.id.onbSecondary).setOnClickListener {
             if (onbStep == 0) finishOnboarding(false) else if (onbStep < 3) renderOnbStep(onbStep + 1) else finishOnboarding(false)
         }
+        overlay.findViewById<View>(R.id.onbInstallHelp).setOnClickListener { showHelp() }
 
         findViewById<ViewGroup>(android.R.id.content).addView(overlay)
         renderOnbStep(Prefs.onbStep(this), animate = false)
@@ -494,6 +514,8 @@ class MainActivity : Activity() {
             access.visibility = View.GONE
         }
         overlay.findViewById<View>(R.id.onbNameBox).visibility = if (step == 1) View.VISIBLE else View.GONE
+        overlay.findViewById<View>(R.id.onbInstallHelp).visibility =
+            if (step == 1 || step == 2) View.VISIBLE else View.GONE
         if (step == 1) overlay.findViewById<EditText>(R.id.onbName).setText(Prefs.userId(this))
         overlay.findViewById<TextView>(R.id.onbPrimary).text = when (step) {
             0 -> "Get started"
@@ -1104,11 +1126,133 @@ class MainActivity : Activity() {
         btnSnooze.text = if (snoozed) "Resume now" else "Snooze 1 h"
     }
 
+    private fun renderRecent() {
+        if (!::recentList.isInitialized) return
+        recentList.removeAllViews()
+        val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
+        val events = Prefs.getRecentEvents(this, 60)
+            .filter { it.wasClicked && it.timestamp >= cutoff }
+            .take(4)
+        if (events.isEmpty()) {
+            recentList.addView(TextView(this).apply {
+                text = "No skips yet \u2014 they'll show up here."
+                textSize = 12f
+                setTextColor(getColor(R.color.text_muted))
+                setPadding(0, dpSmall(4), 0, 0)
+            })
+            return
+        }
+        for ((i, e) in events.withIndex()) {
+            val pkg = e.pkg ?: continue
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dpSmall(8), 0, dpSmall(8))
+            }
+            row.addView(TextView(this).apply {
+                text = appLabel(pkg)
+                textSize = 14f
+                setTextColor(getColor(R.color.text_primary))
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(TextView(this).apply {
+                text = ago(e.timestamp)
+                textSize = 12f
+                setTextColor(getColor(R.color.text_muted))
+            })
+            row.setOnClickListener { openApp(pkg) }
+            recentList.addView(row)
+            if (i < events.size - 1) {
+                recentList.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpSmall(1))
+                    setBackgroundColor(getColor(R.color.divider))
+                })
+            }
+        }
+    }
+
+    private fun ago(ts: Long): String {
+        val m = (System.currentTimeMillis() - ts) / 60000
+        return when {
+            m < 1 -> "just now"
+            m < 60 -> "${m}m ago"
+            m < 1440 -> "${m / 60}h ago"
+            else -> "${m / 1440}d ago"
+        }
+    }
+
+    private fun openApp(pkg: String) {
+        val i = packageManager.getLaunchIntentForPackage(pkg)
+        if (i != null) {
+            try {
+                startActivity(i)
+            } catch (e: Exception) {
+                Toast.makeText(this, "Could not open app", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(this, "App not installed", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showHelp() {
+        AlertDialog.Builder(this)
+            .setTitle("Help & troubleshooting")
+            .setMessage(
+                "INSTALL SAYS \"RESTRICTED\" OR \"APP NOT INSTALLED\"\n\n" +
+                    "Play Protect blocks apps installed from outside the Play Store. This is a false alarm.\n\n" +
+                    "1. Open Play Store \u2192 profile \u2192 Play Protect \u2192 gear \u2192 turn off \"Scan apps with Play Protect\"\n" +
+                    "2. Install AD SKIPPER again (turn scanning back on afterwards if you like)\n" +
+                    "3. Settings \u2192 Apps \u2192 AD SKIPPER \u2192 three dots \u2192 Allow restricted settings\n\n" +
+                    "BANK / UPI APPS WARN ABOUT ACCESSIBILITY\n\n" +
+                    "Banking and payment apps block or warn about any accessibility service.\n" +
+                    "\u2022 AD SKIPPER goes idle automatically in bank, UPI and wallet apps \u2014 it never reads or taps anything there.\n" +
+                    "\u2022 Its status notification shows \"Standing by \u00b7 <App> open\".\n" +
+                    "\u2022 Toggle this in Settings \u2192 Pause in banking apps.\n" +
+                    "\u2022 If an app still refuses, switch AD SKIPPER off in Settings \u2192 Accessibility while using it."
+            )
+            .setPositiveButton("Got it", null)
+            .show()
+    }
+
+    private fun showWeeklyRecap(manual: Boolean = false) {
+        val week = Prefs.weekCount(this)
+        if (!manual && week <= 0) return
+        val (_, month, year) = Prefs.milestoneStats(this)
+        val lifetime = Prefs.lifetime(this)
+        val mins = maxOf(1, week * 4L / 60)
+        val msg = if (week <= 0) {
+            "No skips this week yet \u2014 they'll show up here once ads appear."
+        } else {
+            "You skipped $week ${if (week == 1) "ad" else "ads"} this week \u2014 about $mins min saved.\n\n" +
+                "This month: $month \u00b7 This year: $year \u00b7 All-time: $lifetime"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Your week in ads")
+            .setMessage(msg)
+            .setPositiveButton("Share card") { _, _ -> shareStats() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun maybeShowWeeklyRecap() {
+        if (onbOverlay != null || !built) return
+        if (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) != Calendar.SUNDAY) return
+        val start = Prefs.weekStart(this)
+        if (Prefs.weeklyRecapAt(this) == start) return
+        if (Prefs.weekCount(this) <= 0) return
+        Prefs.setWeeklyRecapAt(this, start)
+        window.decorView.postDelayed({
+            if (onbOverlay == null && !isFinishing) showWeeklyRecap()
+        }, 1200)
+    }
+
     private fun refresh() {
         if (::count.isInitialized) animateCount(Prefs.count(this))
         updateCharts()
         updateAgentStatus()
         renderMilestones()
+        renderRecent()
         renderMoreAds()
         renderControl()
     }
@@ -1227,68 +1371,60 @@ class MainActivity : Activity() {
         val unlockedAt = Prefs.milestoneHistory(this)
             .filter { it.first >= weekStart }
             .associate { it.second to it.first }
-        val df = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
+        val df = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
 
-        cycleLabel.text = "$week ${skipsWord(week)} this week · ${Prefs.todayCount(this)} today"
         milestoneTimeline.removeAllViews()
+        val next = Milestones.STEPS.firstOrNull { week < it }
         for ((i, m) in Milestones.STEPS.withIndex()) {
             val done = week >= m
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-
-            val dotCol = LinearLayout(this).apply {
+            val isNext = m == next
+            val pill = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-            }
-            val dot = TextView(this).apply {
-                text = if (done) "✓" else ""
-                textSize = 11f
-                setTextColor(getColor(R.color.bg))
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(dpSmall(24), dpSmall(24))
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { gravity = Gravity.CENTER_VERTICAL }
                 background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
+                    cornerRadius = dp(14).toFloat()
                     if (done) {
                         setColor(getColor(R.color.text_primary))
                     } else {
-                        setStroke(dpSmall(1), getColor(R.color.divider))
-                        setColor(Color.TRANSPARENT)
+                        setColor(getColor(R.color.surface))
+                        setStroke(dp(1), getColor(if (isNext) R.color.accent else R.color.divider))
                     }
                 }
             }
-            dotCol.addView(dot)
+            pill.addView(TextView(this).apply {
+                text = if (done) "\u2713 $m" else "$m ads"
+                textSize = 15f
+                setTextColor(getColor(if (done) R.color.bg else R.color.text_primary))
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+            })
+            pill.addView(TextView(this).apply {
+                text = if (done) {
+                    unlockedAt[m]?.let { df.format(Date(it)) } ?: "done"
+                } else {
+                    "${m - week} to go"
+                }
+                textSize = 10f
+                setPadding(0, dpSmall(2), 0, 0)
+                setTextColor(getColor(if (done) R.color.bg else R.color.text_muted))
+            })
+            milestoneTimeline.addView(pill)
+            // Connector: filled once both ends of this segment are reached
             if (i < Milestones.STEPS.size - 1) {
-                dotCol.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dpSmall(1), 0, 1f)
-                    setBackgroundColor(getColor(R.color.divider))
+                val nextStep = Milestones.STEPS[i + 1]
+                milestoneTimeline.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(20), dp(2)).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        marginStart = dp(4)
+                        marginEnd = dp(4)
+                    }
+                    setBackgroundColor(getColor(if (week >= nextStep) R.color.text_primary else R.color.divider))
                 })
             }
-            row.addView(dotCol, LinearLayout.LayoutParams(dpSmall(28), LinearLayout.LayoutParams.MATCH_PARENT))
-
-            val textCol = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dpSmall(12), 0, 0, dpSmall(12))
-            }
-            val title = TextView(this).apply {
-                text = "$m ads skipped"
-                textSize = 14f
-                setTextColor(getColor(if (done) R.color.text_primary else R.color.text_muted))
-                setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
-            }
-            val sub = TextView(this).apply {
-                text = if (done) {
-                    unlockedAt[m]?.let { "Unlocked ${df.format(Date(it))}" } ?: "Unlocked this week"
-                } else {
-                    "${m - week} more to go"
-                }
-                textSize = 12f
-                setTextColor(getColor(R.color.text_muted))
-                setPadding(0, dpSmall(2), 0, 0)
-            }
-            textCol.addView(title)
-            textCol.addView(sub)
-            row.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
-            milestoneTimeline.addView(row)
         }
     }
 
@@ -1365,6 +1501,8 @@ class MainActivity : Activity() {
     }
 
     private fun updateCharts() {
+        val week = Prefs.weekCount(this)
+        cycleLabel.text = "$week ${skipsWord(week)} this week \u00b7 ${Prefs.todayCount(this)} today"
         val hourly = Prefs.getHourlyCounts(this, 24)
         val hourlyLabels = Array(24) { i ->
             val hour = (23 - i) % 24

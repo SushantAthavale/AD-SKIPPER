@@ -50,6 +50,7 @@ class SkipService : AccessibilityService() {
     private var lastSnoozeActive = false
     private var lastAlertCheck = 0L
     private var lastAlertFire = 0L
+    private var safePkg: String? = null
     private val statusRefresh = Runnable { updateStatus() }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -151,12 +152,20 @@ class SkipService : AccessibilityService() {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, STATUS_CHANNEL)
         else Notification.Builder(this)
         val alertMode = snoozed && Prefs.alertSnooze(this)
+        val safeName = safePkg?.let {
+            try {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)).toString()
+            } catch (e: Exception) {
+                "Banking app"
+            }
+        }
         builder.setSmallIcon(if (alertMode) R.drawable.ic_alert else R.drawable.ic_notify)
             .setColor(0xFFFF3B30.toInt())
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_STATUS)
             .setContentTitle(
                 when {
+                    safeName != null -> "Standing by \u00b7 $safeName open"
                     snoozed -> "Snoozed \u00b7 ${left}m left"
                     on -> "Skipping on"
                     else -> "Skipping paused"
@@ -164,6 +173,7 @@ class SkipService : AccessibilityService() {
             )
             .setContentText(
                 when {
+                    safeName != null -> "Banking & payment apps \u00b7 idle here"
                     snoozed -> "$week this week \u00b7 resumes automatically"
                     on -> "$week this week \u00b7 $lifetime all-time"
                     else -> "Tap Resume to start again"
@@ -171,6 +181,10 @@ class SkipService : AccessibilityService() {
             )
             .setStyle(Notification.BigTextStyle().bigText(
                 when {
+                    safeName != null ->
+                        "$safeName is a banking/payment app. AD SKIPPER never reads or taps anything there.\n" +
+                            "If the app still warns about accessibility, you can switch AD SKIPPER off in Settings, " +
+                            "or turn off \u201cPause in banking apps\u201d."
                     snoozed -> "Snoozed for $left more minute${if (left == 1) "" else "s"}.\nSkipping resumes automatically \u2014 tap Resume to end it now."
                     on -> "$week ads this week \u00b7 $lifetime all-time \u00b7 ${Prefs.learnedCount(this)} patterns learned\nSnooze for a while if you need a break."
                     else -> "Tap Resume to start again \u2014 your history is kept."
@@ -331,6 +345,21 @@ class SkipService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
+        // Banking / payment apps flag any accessibility service. Go idle there so
+        // the skipper never reads or taps anything in those apps, but keep training
+        // the security-alert brake on their warning wording.
+        if (Prefs.safeGuard(this) && Config.isSensitive(pkg)) {
+            if (safePkg != pkg) {
+                safePkg = pkg
+                updateStatus()
+            }
+            maybeStandDown(pkg, event)
+            return
+        }
+        if (safePkg != null) {
+            safePkg = null
+            updateStatus()
+        }
         val enabledNow = Prefs.enabled(this)
         val snoozedNow = Prefs.isSnoozed(this)
         if (lastStatusEnabled != enabledNow || lastSnoozeActive != snoozedNow) updateStatus()
