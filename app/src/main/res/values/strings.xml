@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">AD SKIPPER</string>
     <string name="service_desc">Presses the "Skip" button in the apps you add, and recognizes small "Ad" labels in Instagram and WhatsApp Status. WhatsApp messages are never read or stored. It only reads the apps on your list and does nothing else.</string>
-    <string name="update_url" translatable="false">https://github.com/your-org/youtube-skip-helper/releases/latest</string>
+    <string name="update_url" translatable="false">https://github.com/SushantAthavale/AD-SKIPPER/releases/latest</string>
 </resources>

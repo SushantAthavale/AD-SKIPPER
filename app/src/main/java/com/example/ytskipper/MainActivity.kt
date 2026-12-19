@@ -377,6 +377,14 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "No app to open the download page", Toast.LENGTH_SHORT).show()
             }
         }
+        findViewById<MaterialSwitch>(R.id.updateReminderSwitch).apply {
+            isChecked = Prefs.updateReminder(this@MainActivity)
+            setOnCheckedChangeListener { _, v ->
+                Prefs.setUpdateReminder(this@MainActivity, v)
+                if (v) UpdateReminder.schedule(this@MainActivity, true) else UpdateReminder.cancel(this@MainActivity)
+            }
+        }
+        if (Prefs.updateReminder(this)) UpdateReminder.schedule(this)
 
         findViewById<MaterialButton>(R.id.btnAddApp).setOnClickListener { showAddAppDialog() }
 

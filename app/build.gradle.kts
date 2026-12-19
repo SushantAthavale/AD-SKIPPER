@@ -17,8 +17,8 @@ android {
         applicationId = "com.example.ytskipper"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "2.2"
+        versionCode = 10
+        versionName = "2.3"
     }
     signingConfigs {
         if (keystoreProps.getProperty("storeFile") != null) {

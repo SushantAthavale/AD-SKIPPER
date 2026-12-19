@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](#)
 [![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?logo=kotlin&logoColor=white)](#)
-[![Version](https://img.shields.io/badge/version-2.2-FF3B30)](#)
+[![Version](https://img.shields.io/badge/version-2.3-FF3B30)](#)
 [![No Internet](https://img.shields.io/badge/Internet-permission%20not%20requested-34C759)](#privacy)
 
 AD SKIPPER watches the apps you already use, finds **Skip**, **Ad**, and **Sponsored** controls on screen,
@@ -28,6 +28,7 @@ All builds are signed APKs you can install directly (enable "Install unknown app
 
 | Version | Date | Download | Notes |
 |:--|:--|:--|:--|
+| **v2.3.0** | 2026-12-19 | [AD-SKIPPER-2.3-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.3.0/AD-SKIPPER-2.3-stable.apk) | Faster, label-aware bank/UPI guard with Snooze, weekly update reminder |
 | **v2.2.0** | 2026-12-13 | [AD-SKIPPER-2.2-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.2.0/AD-SKIPPER-2.2-stable.apk) | Countdown-aware tapping, cross-app label library, alert correction |
 | **v2.1.0** | 2026-12-13 | [AD-SKIPPER-2.1-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.1.0/AD-SKIPPER-2.1-stable.apk) | Automatic training, Home pause/snooze, app search |
 | v2.0.0 | 2026-12-08 | [AD-SKIPPER-2.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.0.0/AD-SKIPPER-2.0-stable.apk) | First public release |
@@ -60,8 +61,9 @@ If the app still shows "app not installed", uninstall any older copy first, then
 Banking and payment apps block or warn about *any* app using Accessibility, even ones
 that just tap "Skip" on ads. AD SKIPPER handles this itself:
 
-- It **goes idle automatically** in bank, UPI, and wallet apps — it never reads or taps anything there.
-- The status notification says *"Standing by · <App> open"* so you can see it.
+- It **goes idle automatically** in bank, UPI, wallet, and payment apps — matched by package name *and* app label (e.g. "Google Pay", "Amazon Pay"), cached for instant detection — and never reads or taps anything there.
+- The status notification says *"Standing by · <App> open"* with **Snooze 1h / Snooze 4h** actions (and **End snooze**) if the notice is noisy; it still stays idle while snoozed.
+- Note: notification shade, framework dialogs, and keyboards never drop the guard while a bank app is foreground.
 - You can turn this off in **Settings → Pause in banking apps**.
 
 If a bank app still refuses, switch AD SKIPPER off in **Settings → Accessibility** while
@@ -78,6 +80,7 @@ using that app; skipping resumes when you turn it back on.
 | **Learns without setup** | No review screens to fill. Report a missed or wrong skip and it adjusts in the background. |
 | **100% local** | No INTERNET permission. No accounts, analytics, telemetry, or cloud. |
 | **Respects your control** | Pause, resume, and snooze (1 action) right on Home, plus standby when a security warning is detected. || **Transparent** | Every skip is counted, listed, and available to review or correct. |
+| **Update reminder, still offline** | Optional weekly notification about newer releases; tapping it opens the download page in your browser — the app has no internet access. |
 
 ## Features
 

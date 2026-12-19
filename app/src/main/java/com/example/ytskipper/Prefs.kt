@@ -94,6 +94,14 @@ object Prefs {
 
     fun weeklyRecapAt(c: Context) = sp(c).getLong("weekly_recap_at", 0L)
     fun setWeeklyRecapAt(c: Context, v: Long) = sp(c).edit().putLong("weekly_recap_at", v).apply()
+
+    fun updateReminder(c: Context) = sp(c).getBoolean("update_reminder", true)
+    fun setUpdateReminder(c: Context, v: Boolean) = sp(c).edit().putBoolean("update_reminder", v).apply()
+    fun updateReminderNext(c: Context) = sp(c).getLong("update_reminder_next", 0L)
+    fun setUpdateReminderNext(c: Context, v: Long) = sp(c).edit().putLong("update_reminder_next", v).apply()
+
+    fun guardSnoozeUntil(c: Context) = sp(c).getLong("guard_snooze_until", 0L)
+    fun setGuardSnoozeUntil(c: Context, v: Long) = sp(c).edit().putLong("guard_snooze_until", v).apply()
     fun alertHits(c: Context) = sp(c).getInt("alert_hits", 0).coerceAtLeast(0)
     fun bumpAlertHits(c: Context) = sp(c).edit().putInt("alert_hits", alertHits(c) + 1).apply()
     fun delay(c: Context) = sp(c).getInt("delay", 300).coerceIn(0, 2000)

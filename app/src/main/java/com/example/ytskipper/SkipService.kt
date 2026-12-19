@@ -35,6 +35,7 @@ class SkipService : AccessibilityService() {
         const val ACTION_SNOOZE = "com.example.ytskipper.action.SNOOZE"
         const val ACTION_STOP = "com.example.ytskipper.action.STOP"
         const val ACTION_ALERT_MISS = "com.example.ytskipper.action.ALERT_MISS"
+        const val ACTION_GUARD_SNOOZE = "com.example.ytskipper.action.GUARD_SNOOZE"
         const val EXTRA_PHRASE = "phrase"
         const val EXTRA_MINUTES = "minutes"
         const val ALERT_ID = 901
@@ -51,6 +52,20 @@ class SkipService : AccessibilityService() {
     private var lastAlertCheck = 0L
     private var lastAlertFire = 0L
     private var safePkg: String? = null
+    private var lastGuardQuiet = false
+    private val protectedCache = HashMap<String, Boolean>()
+    private fun isProtectedApp(pkg: String): Boolean {
+        protectedCache[pkg]?.let { return it }
+        var hit = Config.isSensitive(pkg)
+        if (!hit) hit = try {
+            Config.isSensitiveLabel(packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString())
+        } catch (e: Exception) {
+            false
+        }
+        if (protectedCache.size > 400) protectedCache.clear()
+        protectedCache[pkg] = hit
+        return hit
+    }
     private val statusRefresh = Runnable { updateStatus() }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -118,6 +133,14 @@ class SkipService : AccessibilityService() {
                 (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ALERT_ID)
                 updateStatus()
             }
+            ACTION_GUARD_SNOOZE -> {
+                val minutes = intent.getIntExtra(EXTRA_MINUTES, 0).coerceIn(0, 720)
+                Prefs.setGuardSnoozeUntil(
+                    this,
+                    if (minutes == 0) 0L else System.currentTimeMillis() + minutes * 60_000L
+                )
+                updateStatus()
+            }
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -159,6 +182,12 @@ class SkipService : AccessibilityService() {
                 "Banking app"
             }
         }
+        val guardLeft = if (safeName != null) {
+            val ms = Prefs.guardSnoozeUntil(this) - System.currentTimeMillis()
+            if (ms > 0) ((ms + 59_999L) / 60_000L) else 0L
+        } else 0L
+        val guardQuiet = guardLeft > 0L
+        lastGuardQuiet = guardQuiet
         builder.setSmallIcon(if (alertMode) R.drawable.ic_alert else R.drawable.ic_notify)
             .setColor(0xFFFF3B30.toInt())
             .setShowWhen(false)
@@ -173,6 +202,7 @@ class SkipService : AccessibilityService() {
             )
             .setContentText(
                 when {
+                    safeName != null && guardQuiet -> "Payment app open \u00b7 notices snoozed ${guardLeft}m"
                     safeName != null -> "Banking & payment apps \u00b7 idle here"
                     snoozed -> "$week this week \u00b7 resumes automatically"
                     on -> "$week this week \u00b7 $lifetime all-time"
@@ -181,10 +211,14 @@ class SkipService : AccessibilityService() {
             )
             .setStyle(Notification.BigTextStyle().bigText(
                 when {
+                    safeName != null && guardQuiet ->
+                        "AD SKIPPER stays idle in $safeName. Notices from this app are snoozed for " +
+                            "$guardLeft more minute${if (guardLeft == 1L) "" else "s"}."
                     safeName != null ->
                         "$safeName is a banking/payment app. AD SKIPPER never reads or taps anything there.\n" +
                             "If the app still warns about accessibility, you can switch AD SKIPPER off in Settings, " +
-                            "or turn off \u201cPause in banking apps\u201d."
+                            "or turn off \u201cPause in banking apps\u201d.\n" +
+                            "Tap Snooze if this notice is noisy \u2014 AD SKIPPER still stays idle."
                     snoozed -> "Snoozed for $left more minute${if (left == 1) "" else "s"}.\nSkipping resumes automatically \u2014 tap Resume to end it now."
                     on -> "$week ads this week \u00b7 $lifetime all-time \u00b7 ${Prefs.learnedCount(this)} patterns learned\nSnooze for a while if you need a break."
                     else -> "Tap Resume to start again \u2014 your history is kept."
@@ -201,6 +235,13 @@ class SkipService : AccessibilityService() {
             .setOnlyAlertOnce(true)
         if (snoozed) {
             builder.addAction(0, "Resume now", actionIntent(ACTION_RESUME, 1, 0))
+        } else if (safeName != null) {
+            if (guardQuiet) {
+                builder.addAction(0, "End snooze", actionIntent(ACTION_GUARD_SNOOZE, 9, 0))
+            } else {
+                builder.addAction(0, "Snooze 1h", actionIntent(ACTION_GUARD_SNOOZE, 7, 60))
+                builder.addAction(0, "Snooze 4h", actionIntent(ACTION_GUARD_SNOOZE, 8, 240))
+            }
         } else {
             builder.addAction(0, "5m", actionIntent(ACTION_SNOOZE, 2, 5))
             builder.addAction(0, "15m", actionIntent(ACTION_SNOOZE, 3, 15))
@@ -345,15 +386,21 @@ class SkipService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
+        // The shade, framework dialogs and keyboards fire events while the banking
+        // app is still foreground; never let those drop the guard or reach skip logic.
+        if (safePkg != null && (pkg == "android" || pkg == "com.android.systemui" ||
+                pkg == "com.android.shell" || pkg.contains("inputmethod") || pkg.contains("keyboard"))
+        ) return
         // Banking / payment apps flag any accessibility service. Go idle there so
         // the skipper never reads or taps anything in those apps, but keep training
         // the security-alert brake on their warning wording.
-        if (Prefs.safeGuard(this) && Config.isSensitive(pkg)) {
-            if (safePkg != pkg) {
+        if (Prefs.safeGuard(this) && isProtectedApp(pkg)) {
+            val quiet = System.currentTimeMillis() < Prefs.guardSnoozeUntil(this)
+            if (safePkg != pkg || lastGuardQuiet != quiet) {
                 safePkg = pkg
                 updateStatus()
             }
-            maybeStandDown(pkg, event)
+            if (!quiet) maybeStandDown(pkg, event)
             return
         }
         if (safePkg != null) {
