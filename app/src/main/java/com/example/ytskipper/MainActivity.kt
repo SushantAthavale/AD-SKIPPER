@@ -1208,11 +1208,15 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Help & troubleshooting")
             .setMessage(
-                "INSTALL SAYS \"RESTRICTED\" OR \"APP NOT INSTALLED\"\n\n" +
-                    "Play Protect blocks apps installed from outside the Play Store. This is a false alarm.\n\n" +
-                    "1. Open Play Store \u2192 profile \u2192 Play Protect \u2192 gear \u2192 turn off \"Scan apps with Play Protect\"\n" +
-                    "2. Install AD SKIPPER again (turn scanning back on afterwards if you like)\n" +
-                    "3. Settings \u2192 Apps \u2192 AD SKIPPER \u2192 three dots \u2192 Allow restricted settings\n\n" +
+                "PLAY PROTECT SAYS \"APP BLOCKED TO PROTECT YOUR DEVICE\"\n\n" +
+                    "Google automatically blocks apps downloaded from a browser, chat or file manager that ask for Accessibility. It is a blanket rule for all Accessibility apps (AD SKIPPER only uses it to tap Skip), not a malware finding \u2014 and this dialog has no \"Install anyway\" button.\n\n" +
+                    "EASIEST \u2014 install with scanning off:\n" +
+                    "1. Play Store \u2192 profile \u2192 Play Protect \u2192 gear \u2192 turn off \"Scan apps with Play Protect\"\n" +
+                    "2. Open the APK and install, then turn scanning back on if you like\n" +
+                    "3. Settings \u2192 Apps \u2192 AD SKIPPER \u2192 three dots \u2192 Allow restricted settings\n" +
+                    "If Play Protect blocks it again after scanning is back on, use ADB below.\n\n" +
+                    "OR \u2014 install from a computer with ADB (no need to turn scanning off):\n" +
+                    "adb install -r <downloaded-apk-file>\n\n" +
                     "BANK / UPI APPS WARN ABOUT ACCESSIBILITY\n\n" +
                     "Banking and payment apps block or warn about any accessibility service.\n" +
                     "\u2022 AD SKIPPER goes idle automatically in bank, UPI and wallet apps \u2014 it never reads or taps anything there.\n" +

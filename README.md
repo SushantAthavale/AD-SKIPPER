@@ -38,22 +38,31 @@ All builds are signed APKs you can install directly (enable "Install unknown app
 
 See all releases on the [Releases page](https://github.com/SushantAthavale/AD-SKIPPER/releases).
 
-### Install says "restricted" or "app not installed"?
+### Play Protect says "App blocked to protect your device"?
 
-AD SKIPPER is installed directly (sideloaded), so Android's Play Protect can block it.
-It is the same APK every time — a false positive, not malware. Two steps fix it:
+If Play Protect shows *"This app can request access to sensitive data. This can increase the risk of identity theft or financial fraud"*, Google is automatically blocking the install because AD SKIPPER was downloaded from a browser, chat app or file manager and declares an Accessibility service. This is a blanket rule for Accessibility, SMS and Notification-listener apps in select markets (including India), not a malware finding. The dialog has no "Install anyway" button.
 
-**1. Allow the install in Play Protect**
-1. Open **Play Store**
-2. Tap your **profile** (top right) → **Play Protect**
-3. Tap the **gear** (top right) → **Settings**
-4. Turn off **Scan apps with Play Protect**
-5. Install AD SKIPPER again, then turn scanning back on if you like
+Pick either workaround:
 
-**2. Allow restricted settings for AD SKIPPER**
-1. Open **Settings** → **Apps** → **AD SKIPPER**
-2. Tap the **three dots** (top right) → **Allow restricted settings**
-3. Open AD SKIPPER and enable Accessibility when asked
+**Option A — install from a computer with ADB (keeps Play Protect scanning on)**
+1. Connect the phone with USB debugging enabled.
+2. Run `adb install -r AD-SKIPPER-2.3.1-stable.apk` (use the downloaded file name).
+3. On the phone: **Settings → Apps → AD SKIPPER → three dots → Allow restricted settings**, then enable Accessibility.
+
+**Option B — on the phone, scanning temporarily off**
+1. Open **Play Store → profile → Play Protect → gear**.
+2. Turn off **Scan apps with Play Protect**.
+3. Open the downloaded APK and install it.
+4. **Settings → Apps → AD SKIPPER → three dots → Allow restricted settings**, then enable Accessibility.
+5. Turn scanning back on if you like. If Play Protect then blocks or removes AD SKIPPER, use Option A.
+
+### Accessibility switch is greyed out or install says "restricted"?
+
+Sideloaded apps need restricted settings allowed before Accessibility can be switched on:
+
+1. Open **Settings → Apps → AD SKIPPER**.
+2. Tap the **three dots** (top right) → **Allow restricted settings**.
+3. Open AD SKIPPER and enable Accessibility when asked.
 
 If the app still shows "app not installed", uninstall any older copy first, then retry.
 
