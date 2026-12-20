@@ -333,6 +333,7 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, v -> Prefs.setSafeGuard(this@MainActivity, v) }
         }
         findViewById<MaterialButton>(R.id.btnHelp).setOnClickListener { showHelp() }
+        findViewById<MaterialButton>(R.id.btnPaymentPause).setOnClickListener { showPaymentPauseDialog() }
         findViewById<MaterialButton>(R.id.btnWeeklyRecap).setOnClickListener { showWeeklyRecap(manual = true) }
         findViewById<MaterialButton>(R.id.btnAddPhrase).setOnClickListener { showAddPhraseDialog() }
         findViewById<MaterialButton>(R.id.btnReportMiss).setOnClickListener { reportMissedAd() }
@@ -1217,9 +1218,32 @@ class MainActivity : Activity() {
                     "\u2022 AD SKIPPER goes idle automatically in bank, UPI and wallet apps \u2014 it never reads or taps anything there.\n" +
                     "\u2022 Its status notification shows \"Standing by \u00b7 <App> open\".\n" +
                     "\u2022 Toggle this in Settings \u2192 Pause in banking apps.\n" +
+                    "\u2022 Google Pay says \"Payments blocked for safety\": tap \"Pause before paying\" above.\n" +
                     "\u2022 If an app still refuses, switch AD SKIPPER off in Settings \u2192 Accessibility while using it."
             )
             .setPositiveButton("Got it", null)
+            .show()
+    }
+
+    private fun showPaymentPauseDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Payments blocked for safety?")
+            .setMessage(
+                "Google Pay (and some bank apps) pause payments whenever a sideloaded accessibility app is on. " +
+                    "AD SKIPPER is sideloaded, so this is not a bug in the app \u2014 and it cannot be bypassed safely.\n\n" +
+                    "1. Tap \"Pause & pay now\" \u2014 accessibility turns off.\n" +
+                    "2. Open Google Pay / your UPI app and pay.\n" +
+                    "   Still blocked? Restart your phone once, then pay before turning accessibility back on.\n" +
+                    "3. After paying, tap the \"AD SKIPPER paused for payments\" notification (or open Settings \u2192 Accessibility) " +
+                    "and switch AD SKIPPER back on.\n\n" +
+                    "Paying with Paytm, PhonePe, BHIM, or your bank's own UPI app often avoids this check."
+            )
+            .setPositiveButton("Pause & pay now") { _, _ ->
+                startService(
+                    Intent(this, SkipService::class.java).setAction(SkipService.ACTION_PAYMENT_PAUSE)
+                )
+            }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 

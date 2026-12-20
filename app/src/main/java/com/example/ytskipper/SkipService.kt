@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -36,6 +37,8 @@ class SkipService : AccessibilityService() {
         const val ACTION_STOP = "com.example.ytskipper.action.STOP"
         const val ACTION_ALERT_MISS = "com.example.ytskipper.action.ALERT_MISS"
         const val ACTION_GUARD_SNOOZE = "com.example.ytskipper.action.GUARD_SNOOZE"
+        const val ACTION_PAYMENT_PAUSE = "com.example.ytskipper.action.PAYMENT_PAUSE"
+        const val PAYMENT_ID = 907
         const val EXTRA_PHRASE = "phrase"
         const val EXTRA_MINUTES = "minutes"
         const val ALERT_ID = 901
@@ -94,6 +97,7 @@ class SkipService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(PAYMENT_ID)
         updateStatus()
     }
 
@@ -141,8 +145,39 @@ class SkipService : AccessibilityService() {
                 )
                 updateStatus()
             }
+            ACTION_PAYMENT_PAUSE -> pauseForPayments()
         }
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun pauseForPayments() {
+        createStatusChannel()
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val details = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = PendingIntent.getActivity(
+            this, 11, details,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, STATUS_CHANNEL)
+        else Notification.Builder(this)
+        builder.setSmallIcon(R.drawable.ic_notify)
+            .setColor(0xFFFF3B30.toInt())
+            .setContentTitle("AD SKIPPER paused for payments")
+            .setContentText("Accessibility is off so UPI apps accept payments. Tap after paying to turn it back on.")
+            .setStyle(Notification.BigTextStyle().bigText(
+                "Google Pay and some bank apps block payments while a sideloaded accessibility app is on.\n" +
+                    "Pay now, then tap here \u2192 turn AD SKIPPER back on in Accessibility.\n" +
+                    "If Google Pay still blocks, restart your phone once, pay first, then turn accessibility back on."
+            ))
+            .setContentIntent(pi)
+            .addAction(0, "Open Accessibility", pi)
+            .setAutoCancel(true)
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) nm.notify(PAYMENT_ID, builder.build())
+        nm.cancel(STATUS_ID)
+        disableSelf()
     }
 
     private fun createStatusChannel() {
