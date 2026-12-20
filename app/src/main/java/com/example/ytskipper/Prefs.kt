@@ -91,6 +91,8 @@ object Prefs {
 
     fun safeGuard(c: Context) = sp(c).getBoolean("safe_guard", true)
     fun setSafeGuard(c: Context, v: Boolean) = sp(c).edit().putBoolean("safe_guard", v).apply()
+    fun autoPausePay(c: Context) = sp(c).getBoolean("auto_pause_pay", false)
+    fun setAutoPausePay(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_pause_pay", v).apply()
 
     fun weeklyRecapAt(c: Context) = sp(c).getLong("weekly_recap_at", 0L)
     fun setWeeklyRecapAt(c: Context, v: Long) = sp(c).edit().putLong("weekly_recap_at", v).apply()

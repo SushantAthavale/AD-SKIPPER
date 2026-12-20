@@ -39,6 +39,8 @@ class SkipService : AccessibilityService() {
         const val ACTION_GUARD_SNOOZE = "com.example.ytskipper.action.GUARD_SNOOZE"
         const val ACTION_PAYMENT_PAUSE = "com.example.ytskipper.action.PAYMENT_PAUSE"
         const val PAYMENT_ID = 907
+        const val PAYMENT_PROMPT_ID = 908
+        const val PAYMENT_CHANNEL = "payments_v1"
         const val EXTRA_PHRASE = "phrase"
         const val EXTRA_MINUTES = "minutes"
         const val ALERT_ID = 901
@@ -92,12 +94,15 @@ class SkipService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         pending = false
         createStatusChannel()
+        createPaymentChannel()
         createAlertChannel()
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(PAYMENT_ID)
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(PAYMENT_ID)
+        nm.cancel(PAYMENT_PROMPT_ID)
         updateStatus()
     }
 
@@ -152,6 +157,7 @@ class SkipService : AccessibilityService() {
 
     private fun pauseForPayments() {
         createStatusChannel()
+        createPaymentChannel()
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         val details = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -159,8 +165,8 @@ class SkipService : AccessibilityService() {
             this, 11, details,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, STATUS_CHANNEL)
-        else Notification.Builder(this)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, PAYMENT_CHANNEL)
+        else Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH)
         builder.setSmallIcon(R.drawable.ic_notify)
             .setColor(0xFFFF3B30.toInt())
             .setContentTitle("AD SKIPPER paused for payments")
@@ -177,7 +183,61 @@ class SkipService : AccessibilityService() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         ) nm.notify(PAYMENT_ID, builder.build())
         nm.cancel(STATUS_ID)
+        nm.cancel(PAYMENT_PROMPT_ID)
         disableSelf()
+    }
+
+    private fun promptPaymentPause(pkg: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val app = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+        } catch (e: Exception) {
+            "Banking app"
+        }
+        val pi = PendingIntent.getService(
+            this, 12,
+            Intent(this, SkipService::class.java).setAction(ACTION_PAYMENT_PAUSE),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, PAYMENT_CHANNEL)
+        else Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH)
+        builder.setSmallIcon(R.drawable.ic_notify)
+            .setColor(0xFFFF3B30.toInt())
+            .setContentTitle("$app open \u00b7 pause before paying?")
+            .setContentText("Tap to turn Accessibility off so $app doesn't block payments.")
+            .setStyle(Notification.BigTextStyle().bigText(
+                "Bank and UPI apps may block payments while a sideloaded Accessibility app is on.\n" +
+                    "Tap \"Pause skipping\" before paying, then open the \"AD SKIPPER paused for payments\" notification after paying to turn it back on.\n" +
+                    "Want this automatic? Turn on Auto-pause in payment apps in AD SKIPPER \u2192 Settings."
+            ))
+            .setContentIntent(pi)
+            .addAction(0, "Pause skipping", pi)
+            .setAutoCancel(true)
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(PAYMENT_PROMPT_ID, builder.build())
+    }
+
+    private fun createPaymentChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(PAYMENT_CHANNEL) == null) {
+            val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            nm.createNotificationChannel(
+                NotificationChannel(PAYMENT_CHANNEL, "Payment app prompts", NotificationManager.IMPORTANCE_HIGH)
+                    .apply {
+                        setShowBadge(false)
+                        setSound(sound, attrs)
+                        enableVibration(true)
+                        vibrationPattern = longArrayOf(0, 200, 100, 200)
+                        description = "Prompts to pause skipping before paying in bank or UPI apps"
+                    }
+            )
+        }
     }
 
     private fun createStatusChannel() {
@@ -431,15 +491,25 @@ class SkipService : AccessibilityService() {
         // the security-alert brake on their warning wording.
         if (Prefs.safeGuard(this) && isProtectedApp(pkg)) {
             val quiet = System.currentTimeMillis() < Prefs.guardSnoozeUntil(this)
-            if (safePkg != pkg || lastGuardQuiet != quiet) {
+            val entered = safePkg != pkg
+            if (entered || lastGuardQuiet != quiet) {
                 safePkg = pkg
+                lastGuardQuiet = quiet
                 updateStatus()
+            }
+            if (entered && !quiet) {
+                if (Prefs.autoPausePay(this)) {
+                    pauseForPayments()
+                    return
+                }
+                promptPaymentPause(pkg)
             }
             if (!quiet) maybeStandDown(pkg, event)
             return
         }
         if (safePkg != null) {
             safePkg = null
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(PAYMENT_PROMPT_ID)
             updateStatus()
         }
         val enabledNow = Prefs.enabled(this)
@@ -645,7 +715,9 @@ class SkipService : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         pending = false
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(STATUS_ID)
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(STATUS_ID)
+        nm.cancel(PAYMENT_PROMPT_ID)
         super.onDestroy()
     }
 }

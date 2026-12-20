@@ -328,9 +328,18 @@ class MainActivity : Activity() {
         findViewById<MaterialButton>(R.id.btnAccessibility).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+        val autoPaySwitch = findViewById<MaterialSwitch>(R.id.paymentAutoSwitch)
         findViewById<MaterialSwitch>(R.id.safeAppsSwitch).apply {
             isChecked = Prefs.safeGuard(this@MainActivity)
-            setOnCheckedChangeListener { _, v -> Prefs.setSafeGuard(this@MainActivity, v) }
+            autoPaySwitch.isEnabled = isChecked
+            setOnCheckedChangeListener { _, v ->
+                Prefs.setSafeGuard(this@MainActivity, v)
+                autoPaySwitch.isEnabled = v
+            }
+        }
+        autoPaySwitch.apply {
+            isChecked = Prefs.autoPausePay(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setAutoPausePay(this@MainActivity, v) }
         }
         findViewById<MaterialButton>(R.id.btnHelp).setOnClickListener { showHelp() }
         findViewById<MaterialButton>(R.id.btnPaymentPause).setOnClickListener { showPaymentPauseDialog() }
@@ -1222,7 +1231,9 @@ class MainActivity : Activity() {
                     "\u2022 AD SKIPPER goes idle automatically in bank, UPI and wallet apps \u2014 it never reads or taps anything there.\n" +
                     "\u2022 Its status notification shows \"Standing by \u00b7 <App> open\".\n" +
                     "\u2022 Toggle this in Settings \u2192 Pause in banking apps.\n" +
-                    "\u2022 Google Pay says \"Payments blocked for safety\": tap \"Pause before paying\" above.\n" +
+                    "\u2022 When a bank/UPI app opens, AD SKIPPER notifies you to pause first. Tap \"Pause skipping\", pay, then open the \"AD SKIPPER paused for payments\" notification to turn Accessibility back on.\n" +
+                    "\u2022 Prefer automatic? Turn on Settings \u2192 Auto-pause in payment apps. Resume is still manual (Android does not let an app re-enable Accessibility itself).\n" +
+                    "\u2022 Google Pay says \"Payments blocked for safety\": tap \"Pause before paying\" above; restart once if still blocked.\n" +
                     "\u2022 If an app still refuses, switch AD SKIPPER off in Settings \u2192 Accessibility while using it."
             )
             .setPositiveButton("Got it", null)
@@ -1240,6 +1251,8 @@ class MainActivity : Activity() {
                     "   Still blocked? Restart your phone once, then pay before turning accessibility back on.\n" +
                     "3. After paying, tap the \"AD SKIPPER paused for payments\" notification (or open Settings \u2192 Accessibility) " +
                     "and switch AD SKIPPER back on.\n\n" +
+                    "Tip: turn on Settings \u2192 Auto-pause in payment apps to do step 1 automatically when a bank or UPI app opens. " +
+                    "Re-enabling Accessibility is still manual.\n\n" +
                     "Paying with Paytm, PhonePe, BHIM, or your bank's own UPI app often avoids this check."
             )
             .setPositiveButton("Pause & pay now") { _, _ ->
