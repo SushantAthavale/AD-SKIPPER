@@ -1,5 +1,8 @@
 package com.example.ytskipper
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.Manifest
 import android.app.Activity
@@ -31,10 +34,12 @@ import android.util.Base64
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.webkit.WebView
 import android.widget.BaseAdapter
 import android.widget.CheckedTextView
@@ -67,6 +72,7 @@ class MainActivity : Activity() {
     private val isBeta = BuildConfig.FLAVOR == "beta"
     private var codeGate: View? = null
     private lateinit var count: TextView
+    private lateinit var countWeek: TextView
     private lateinit var hourlyChart: SkipChartView
     private lateinit var milestoneTimeline: LinearLayout
     private lateinit var cycleLabel: TextView
@@ -83,10 +89,14 @@ class MainActivity : Activity() {
     private var built = false
     private var themeReady = false
     private var shownCount = 0
+    private var shownWeek = 0
     private var countAnimator: ValueAnimator? = null
+    private var securityAnim: ValueAnimator? = null
+    private var securityExpanded = false
     private var authAt = 0L
     private var authInProgress = false
     private var shareOnBuild = false
+    private var syncingEnabledSwitch = false
     private val AUTH_WINDOW_MS = 60_000L
     private val REQ_BACKUP = 501
     private val REQ_RESTORE = 502
@@ -171,27 +181,35 @@ class MainActivity : Activity() {
         if (res == RESULT_OK && data?.data != null) {
             val uri = data.data!!
             when (req) {
-                REQ_BACKUP -> runCatching {
-                    writeText(uri, Prefs.backupJson(this))
-                }.onSuccess {
-                    showDataStatus("Backup saved", true)
-                }.onFailure {
-                    Log.e("MainActivity", "backup failed", it)
-                    showDataStatus("Backup failed", false)
+                REQ_BACKUP -> {
+                    val started = SystemClock.elapsedRealtime()
+                    showDataProgress(true)
+                    runCatching {
+                        writeText(uri, Prefs.backupJson(this))
+                    }.onSuccess {
+                        finishDataTransfer(started, "Backup saved", true)
+                    }.onFailure {
+                        Log.e("MainActivity", "backup failed", it)
+                        finishDataTransfer(started, "Backup failed", false)
+                    }
                 }
-                REQ_RESTORE -> runCatching {
-                    val json = readText(uri)
-                    val n = Prefs.restoreJson(this, json)
-                    AdLearner.invalidate()
-                    n
-                }.onSuccess { n ->
-                    refresh()
-                    populatePermissions()
-                    populateTrain()
-                    showDataStatus("Restored $n settings", true)
-                }.onFailure {
-                    Log.e("MainActivity", "restore failed", it)
-                    showDataStatus("Restore failed - not a valid backup", false)
+                REQ_RESTORE -> {
+                    val started = SystemClock.elapsedRealtime()
+                    showDataProgress(true)
+                    runCatching {
+                        val json = readText(uri)
+                        val n = Prefs.restoreJson(this, json)
+                        AdLearner.invalidate()
+                        n
+                    }.onSuccess { n ->
+                        refresh()
+                        populatePermissions()
+                        populateTrain()
+                        finishDataTransfer(started, "Restored $n settings", true)
+                    }.onFailure {
+                        Log.e("MainActivity", "restore failed", it)
+                        finishDataTransfer(started, "Restore failed - not a valid backup", false)
+                    }
                 }
             }
         }
@@ -210,25 +228,77 @@ class MainActivity : Activity() {
 
     private val hideDataStatus = Runnable {
         findViewById<TextView>(R.id.dataStatus)?.animate()
-            ?.alpha(0f)?.translationY(dp(6).toFloat())?.setDuration(180)
+            ?.alpha(0f)?.translationY(dp(8).toFloat())?.scaleX(0.97f)?.scaleY(0.97f)
+            ?.setDuration(220)?.setInterpolator(DecelerateInterpolator())
             ?.withEndAction {
                 findViewById<TextView>(R.id.dataStatus)?.visibility = View.GONE
             }?.start()
     }
 
+    private fun showDataProgress(show: Boolean) {
+        val p = findViewById<LinearProgressIndicator>(R.id.dataProgress) ?: return
+        p.animate().cancel()
+        if (show) {
+            findViewById<TextView>(R.id.dataStatus)?.let {
+                it.removeCallbacks(hideDataStatus)
+                if (it.visibility == View.VISIBLE) {
+                    it.animate().alpha(0f).setDuration(120).withEndAction { it.visibility = View.GONE }.start()
+                }
+            }
+            p.visibility = View.VISIBLE
+            p.alpha = 0f
+            p.animate().alpha(1f).setDuration(180).start()
+        } else if (p.visibility == View.VISIBLE) {
+            p.animate().alpha(0f).setDuration(160)
+                .withEndAction { p.visibility = View.GONE }.start()
+        }
+    }
+
+    private fun finishDataTransfer(startedAt: Long, msg: String, ok: Boolean) {
+        val remain = (1100 - (SystemClock.elapsedRealtime() - startedAt)).coerceAtLeast(0)
+        window.decorView.postDelayed({
+            if (!built) return@postDelayed
+            showDataProgress(false)
+            showDataStatus(msg, ok)
+        }, remain)
+    }
+
     private fun showDataStatus(msg: String, ok: Boolean) {
         val v = findViewById<TextView>(R.id.dataStatus) ?: return
+        v.animate().cancel()
+        v.removeCallbacks(hideDataStatus)
         v.text = (if (ok) "\u2713 " else "! ") + msg
         v.setTextColor(getColor(if (ok) R.color.good else R.color.red))
         v.visibility = View.VISIBLE
         v.alpha = 0f
-        v.translationY = dp(10).toFloat()
-        v.scaleX = 0.97f
-        v.scaleY = 0.97f
-        v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-            .setDuration(220).setInterpolator(DecelerateInterpolator()).start()
-        v.removeCallbacks(hideDataStatus)
-        v.postDelayed(hideDataStatus, 2600)
+        v.translationY = dp(16).toFloat()
+        v.scaleX = 0.88f
+        v.scaleY = 0.88f
+        if (ok) {
+            v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(440).setInterpolator(OvershootInterpolator(1.15f)).start()
+        } else {
+            v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(260).setInterpolator(DecelerateInterpolator()).withEndAction {
+                    ObjectAnimator.ofFloat(v, "translationX", 0f, -dp(8).toFloat(), dp(8).toFloat(),
+                        -dp(5).toFloat(), dp(5).toFloat(), 0f)
+                        .setDuration(340).start()
+                }.start()
+        }
+        v.postDelayed(hideDataStatus, 3200)
+    }
+
+    private fun addPressAnim(v: View) {
+        v.setOnTouchListener { view, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN ->
+                    view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(180)
+                        .setInterpolator(OvershootInterpolator()).start()
+            }
+            false
+        }
     }
 
     private fun buildUi() {
@@ -249,6 +319,7 @@ class MainActivity : Activity() {
 
 
         count = findViewById(R.id.count)
+        countWeek = findViewById(R.id.countWeek)
         hourlyChart = findViewById(R.id.hourlyChart)
         milestoneTimeline = findViewById(R.id.milestoneTimeline)
         cycleLabel = findViewById(R.id.cycleLabel)
@@ -257,14 +328,26 @@ class MainActivity : Activity() {
         btnPause = findViewById(R.id.btnPause)
         btnSnooze = findViewById(R.id.btnSnooze)
         btnPause.setOnClickListener {
-            val on = Prefs.enabled(this)
-            Prefs.setEnabled(this, !on)
-            if (!on) {
+            if (isAccessibilityEnabled()) {
+                Prefs.setEnabled(this, false)
                 Prefs.clearSnooze(this)
                 Prefs.setAlertSnooze(this, false)
+                val off = SkipService.turnOff()
+                Toast.makeText(
+                    this,
+                    if (off) "AD SKIPPER is fully off, so payment apps will work. Turn it on again in Accessibility settings."
+                    else "AD SKIPPER is already off.",
+                    Toast.LENGTH_LONG
+                ).show()
+                setEnabledUi(false)
+            } else {
+                Prefs.setEnabled(this, true)
+                Prefs.clearSnooze(this)
+                Prefs.setAlertSnooze(this, false)
+                setEnabledUi(true)
+                openAccessibilitySettings()
+                toast("Turn AD SKIPPER on in Accessibility settings")
             }
-            sendService(if (on) SkipService.ACTION_PAUSE else SkipService.ACTION_RESUME)
-            renderControl()
         }
         btnSnooze.setOnClickListener {
             if (Prefs.isSnoozed(this)) {
@@ -307,7 +390,27 @@ class MainActivity : Activity() {
         delayValue = findViewById(R.id.delayValue)
 
         enabledSwitch.isChecked = Prefs.enabled(this)
-        enabledSwitch.setOnCheckedChangeListener { _, v -> Prefs.setEnabled(this, v) }
+        enabledSwitch.setOnCheckedChangeListener { _, v ->
+            if (syncingEnabledSwitch) return@setOnCheckedChangeListener
+            Prefs.setEnabled(this, v)
+            if (!v) {
+                Prefs.clearSnooze(this)
+                Prefs.setAlertSnooze(this, false)
+                val off = SkipService.turnOff()
+                Toast.makeText(
+                    this,
+                    if (off) "AD SKIPPER is fully off, so payment apps will work. Turn it on again in Accessibility settings."
+                    else "AD SKIPPER is already off.",
+                    Toast.LENGTH_LONG
+                ).show()
+                renderControl()
+            } else {
+                renderControl()
+                if (!isAccessibilityEnabled()) {
+                    openAccessibilitySettings()
+                }
+            }
+        }
 
         lockSwitch.isChecked = Prefs.lock(this)
         lockSwitch.setOnCheckedChangeListener { _, v -> Prefs.setLock(this, v) }
@@ -326,7 +429,7 @@ class MainActivity : Activity() {
         updateGreeting()
 
         findViewById<MaterialButton>(R.id.btnAccessibility).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            openAccessibilitySettings()
         }
         val autoPaySwitch = findViewById<MaterialSwitch>(R.id.paymentAutoSwitch)
         findViewById<MaterialSwitch>(R.id.safeAppsSwitch).apply {
@@ -344,9 +447,13 @@ class MainActivity : Activity() {
         findViewById<MaterialButton>(R.id.btnHelp).setOnClickListener { showHelp() }
         findViewById<MaterialButton>(R.id.btnPaymentPause).setOnClickListener { showPaymentPauseDialog() }
         findViewById<MaterialButton>(R.id.btnWeeklyRecap).setOnClickListener { showWeeklyRecap(manual = true) }
+        findViewById<MaterialButton>(R.id.btnAccessibilityDisclosure).setOnClickListener { showAccessibilityDisclosure() }
         findViewById<MaterialButton>(R.id.btnAddPhrase).setOnClickListener { showAddPhraseDialog() }
         findViewById<MaterialButton>(R.id.btnReportMiss).setOnClickListener { reportMissedAd() }
         findViewById<MaterialButton>(R.id.btnReportWrong).setOnClickListener { reportWrongClick() }
+        findViewById<View>(R.id.securityCard).setOnClickListener {
+            setSecurityExpanded(!securityExpanded, true)
+        }
         findViewById<View>(R.id.btnAlertInfo).setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("Security alerts")
@@ -360,19 +467,25 @@ class MainActivity : Activity() {
         findViewById<MaterialButton>(R.id.btnReset).setOnClickListener {
             Prefs.resetCount(this); refresh()
         }
-        findViewById<MaterialButton>(R.id.btnBackup).setOnClickListener {
-            val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/json"
-                putExtra(Intent.EXTRA_TITLE, "adskipper-backup-$stamp.json")
-            }, REQ_BACKUP)
+        findViewById<MaterialButton>(R.id.btnBackup).apply {
+            addPressAnim(this)
+            setOnClickListener {
+                val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_TITLE, "adskipper-backup-$stamp.json")
+                }, REQ_BACKUP)
+            }
         }
-        findViewById<MaterialButton>(R.id.btnRestore).setOnClickListener {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-            }, REQ_RESTORE)
+        findViewById<MaterialButton>(R.id.btnRestore).apply {
+            addPressAnim(this)
+            setOnClickListener {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }, REQ_RESTORE)
+            }
         }
 
         val versionText = findViewById<TextView>(R.id.versionText)
@@ -497,7 +610,7 @@ class MainActivity : Activity() {
                 }
                 2 -> {
                     if (!isAccessibilityEnabled()) {
-                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        openAccessibilitySettings()
                     }
                     renderOnbStep(3)
                 }
@@ -613,13 +726,13 @@ class MainActivity : Activity() {
         try {
             ShareCard.share(this)
         } catch (e: Exception) {
-            val labeled = Prefs.labeledCount(this) > 0
+            val hasEvents = Prefs.eventCount(this) > 0
             val text = buildString {
                 append("AD SKIPPER stats\n")
                 append(Prefs.weekCount(this@MainActivity)).append(" ads skipped this week")
                 append(" \u00b7 ").append(Prefs.lifetime(this@MainActivity)).append(" all-time")
-                if (labeled) {
-                    append(" \u00b7 ").append((Prefs.getSuccessRate(this@MainActivity) * 100).toInt()).append("% accuracy")
+                if (hasEvents) {
+                    append(" \u00b7 ").append(Math.round(Prefs.getSuccessRate(this@MainActivity) * 100)).append("% accuracy")
                 }
                 append("\nNo internet, no tracking \u2014 only skips.")
             }
@@ -798,6 +911,7 @@ class MainActivity : Activity() {
         val all = passed == checks.size
         status.text = if (all) "All $passed active" else "$passed/${checks.size} active"
         status.setTextColor(if (all) passColor else failColor)
+        setSecurityExpanded(securityExpanded, false)
 
         val notifyBtn = findViewById<View>(R.id.btnNotify)
         val needsNotify = Build.VERSION.SDK_INT >= 33 &&
@@ -812,6 +926,90 @@ class MainActivity : Activity() {
             } else {
                 Prefs.setNotifAsked(this)
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+            }
+        }
+    }
+
+    private fun setSecurityExpanded(expand: Boolean, animate: Boolean) {
+        securityExpanded = expand
+        val rows = findViewById<LinearLayout>(R.id.securityRows) ?: return
+        val chevron = findViewById<TextView>(R.id.securityChevron)
+        securityAnim?.cancel()
+        securityAnim = null
+        chevron?.animate()?.cancel()
+        chevron?.animate()
+            ?.rotation(if (expand) 180f else 0f)
+            ?.setDuration(if (animate) 220 else 0)
+            ?.setInterpolator(DecelerateInterpolator())
+            ?.start()
+
+        val lp = rows.layoutParams
+        if (!animate) {
+            rows.animate().cancel()
+            rows.visibility = if (expand) View.VISIBLE else View.GONE
+            rows.alpha = 1f
+            rows.translationY = 0f
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            rows.layoutParams = lp
+            return
+        }
+
+        if (expand) {
+            if (rows.visibility != View.VISIBLE) rows.alpha = 0f
+            val startAlpha = rows.alpha.coerceIn(0f, 1f)
+            rows.visibility = View.VISIBLE
+            val parent = rows.parent as? View
+            val width = if (rows.width > 0) rows.width else {
+                ((parent?.width ?: 0) - (parent?.paddingLeft ?: 0) - (parent?.paddingRight ?: 0))
+            }
+            rows.measure(
+                View.MeasureSpec.makeMeasureSpec(width.coerceAtLeast(0), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val start = lp.height.takeIf { it > 0 } ?: 0
+            val target = rows.measuredHeight
+            lp.height = start
+            rows.layoutParams = lp
+            securityAnim = ValueAnimator.ofInt(start, target).apply {
+                duration = 280
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { a ->
+                    lp.height = a.animatedValue as Int
+                    rows.alpha = startAlpha + (1f - startAlpha) * a.animatedFraction
+                    rows.layoutParams = lp
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (!securityExpanded) return
+                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                        rows.layoutParams = lp
+                        rows.alpha = 1f
+                    }
+                })
+                start()
+            }
+        } else {
+            val start = if (rows.height > 0) rows.height else 1
+            lp.height = start
+            rows.layoutParams = lp
+            securityAnim = ValueAnimator.ofInt(start, 0).apply {
+                duration = 220
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { a ->
+                    lp.height = a.animatedValue as Int
+                    rows.alpha = 1f - a.animatedFraction
+                    rows.layoutParams = lp
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (securityExpanded) return
+                        rows.visibility = View.GONE
+                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                        rows.layoutParams = lp
+                        rows.alpha = 1f
+                    }
+                })
+                start()
             }
         }
     }
@@ -1034,7 +1232,7 @@ class MainActivity : Activity() {
             R.id.navHome -> {
                 updateCharts()
                 updateAgentStatus()
-                animateCount(Prefs.count(this), fromZero = true)
+                animateCount(Prefs.lifetime(this), Prefs.weekCount(this), fromZero = true)
             }
             R.id.navTrain -> populateTrain()
             R.id.navSettings -> populatePermissions()
@@ -1096,12 +1294,26 @@ class MainActivity : Activity() {
         v.setTextColor(getColor(if (on) R.color.good else R.color.red))
     }
 
-    private fun isAccessibilityEnabled(): Boolean {
-        val expected = "$packageName/${SkipService::class.java.name}"
-        val enabled = Settings.Secure.getString(
-            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: return false
-        return enabled.split(':').any { it.equals(expected, true) }
+    private fun isAccessibilityEnabled(): Boolean = SkipService.isEnabled(this)
+
+    private fun openAccessibilitySettings() {
+        SkipService.setComponentEnabled(this, true)
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    private fun setEnabledUi(on: Boolean) {
+        if (::enabledSwitch.isInitialized && enabledSwitch.isChecked != on) {
+            syncingEnabledSwitch = true
+            enabledSwitch.isChecked = on
+            syncingEnabledSwitch = false
+        }
+        renderControl()
+    }
+
+    private fun syncEnabledState() {
+        val on = isAccessibilityEnabled()
+        if (Prefs.enabled(this) != on) Prefs.setEnabled(this, on)
+        setEnabledUi(on)
     }
 
     // Step 4 of onboarding: show live accessibility status and refresh until it turns on
@@ -1213,55 +1425,123 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showInfoDialog(
+        title: String,
+        blocks: List<Pair<String, String>>,
+        positive: String = "Got it",
+        onPositive: (() -> Unit)? = null,
+        negative: String? = null,
+        onNegative: (() -> Unit)? = null
+    ) {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), dp(8))
+        }
+        blocks.forEachIndexed { idx, (heading, body) ->
+            if (idx > 0) content.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
+                ).apply { topMargin = dp(12); bottomMargin = dp(12) }
+                setBackgroundColor(getColor(R.color.divider))
+            })
+            if (heading.isNotBlank()) content.addView(TextView(this).apply {
+                text = heading
+                setTextColor(getColor(R.color.text_primary))
+                textSize = 14f
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+                setPadding(0, dp(4), 0, dp(6))
+            })
+            content.addView(TextView(this).apply {
+                text = body
+                setTextColor(getColor(R.color.text_muted))
+                textSize = 13f
+                setLineSpacing(dp(3).toFloat(), 1f)
+            })
+        }
+        val scroll = ScrollView(this).apply { addView(content) }
+        val builder = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(scroll)
+            .setPositiveButton(positive) { _, _ -> onPositive?.invoke() }
+        if (negative != null) builder.setNegativeButton(negative) { _, _ -> onNegative?.invoke() }
+        builder.show()
+    }
+
     private fun showHelp() {
-        AlertDialog.Builder(this)
-            .setTitle("Help & troubleshooting")
-            .setMessage(
-                "PLAY PROTECT SAYS \"APP BLOCKED TO PROTECT YOUR DEVICE\"\n\n" +
-                    "Google automatically blocks apps downloaded from a browser, chat or file manager that ask for Accessibility. It is a blanket rule for all Accessibility apps (AD SKIPPER only uses it to tap Skip), not a malware finding \u2014 and this dialog has no \"Install anyway\" button.\n\n" +
-                    "EASIEST \u2014 install with scanning off:\n" +
-                    "1. Play Store \u2192 profile \u2192 Play Protect \u2192 gear \u2192 turn off \"Scan apps with Play Protect\"\n" +
+        showInfoDialog(
+            "Install & backup help",
+            listOf(
+                "Play Protect says \u201cApp blocked to protect your device\u201d" to
+                    "Google blocks apps downloaded from a browser, chat or file manager that ask for Accessibility. It is a blanket rule for all Accessibility apps (AD SKIPPER only uses it to tap Skip), not a malware finding \u2014 and Play Protect has no \u201cInstall anyway\u201d button.",
+                "Easiest \u2014 install with scanning off" to
+                    "1. Play Store \u2192 profile \u2192 Play Protect \u2192 gear \u2192 turn off \u201cScan apps with Play Protect\u201d\n" +
                     "2. Open the APK and install, then turn scanning back on if you like\n" +
                     "3. Settings \u2192 Apps \u2192 AD SKIPPER \u2192 three dots \u2192 Allow restricted settings\n" +
-                    "If Play Protect blocks it again after scanning is back on, use ADB below.\n\n" +
-                    "OR \u2014 install from a computer with ADB (no need to turn scanning off):\n" +
-                    "adb install -r <downloaded-apk-file>\n\n" +
-                    "BANK / UPI APPS WARN ABOUT ACCESSIBILITY\n\n" +
-                    "Banking and payment apps block or warn about any accessibility service.\n" +
-                    "\u2022 AD SKIPPER goes idle automatically in bank, UPI and wallet apps \u2014 it never reads or taps anything there.\n" +
-                    "\u2022 Its status notification shows \"Standing by \u00b7 <App> open\".\n" +
-                    "\u2022 Toggle this in Settings \u2192 Pause in banking apps.\n" +
-                    "\u2022 When a bank/UPI app opens, AD SKIPPER notifies you to pause first. Tap \"Pause skipping\", pay, then open the \"AD SKIPPER paused for payments\" notification to turn Accessibility back on.\n" +
-                    "\u2022 Prefer automatic? Turn on Settings \u2192 Auto-pause in payment apps. Resume is still manual (Android does not let an app re-enable Accessibility itself).\n" +
-                    "\u2022 Google Pay says \"Payments blocked for safety\": tap \"Pause before paying\" above; restart once if still blocked.\n" +
-                    "\u2022 If an app still refuses, switch AD SKIPPER off in Settings \u2192 Accessibility while using it."
+                    "If Play Protect blocks it again after scanning is back on, use ADB below.",
+                "Or install from a computer with ADB" to
+                    "No need to turn scanning off:\n" +
+                    "adb install -r <downloaded-apk-file>",
+                "Bank / UPI apps warn about Accessibility" to
+                    "\u2022 Enabled off (Settings) or Pause (Home) fully switches Accessibility off. Many bank/UPI apps then work immediately; Google Pay may still require one phone restart.\n" +
+                    "\u2022 Auto-pause in payment apps is ON by default: opening a bank/UPI app turns Accessibility fully off automatically. Pay, then tap the \u201cAD SKIPPER paused for payments\u201d notification to re-enable it.\n" +
+                    "\u2022 AD SKIPPER goes idle in bank, UPI and wallet apps \u2014 it never reads or taps anything there. Its status shows \u201cStanding by \u00b7 <App> open\u201d.\n" +
+                    "\u2022 With auto-pause off, tap \u201cPause skipping\u201d on the notification first. Resume is always manual because Android does not let an app re-enable Accessibility itself.\n" +
+                    "\u2022 Add the AD SKIPPER Quick Settings tile to pause in one tap. Tap it again to reopen Accessibility settings and switch AD SKIPPER back on.\n" +
+                    "\u2022 Google Pay \u201cPayments blocked for safety\u201d or \u201cunverified accessibility apps\u201d? Tap \u201cPause before paying\u201d, restart the phone once while Accessibility stays off, then pay before turning AD SKIPPER back on. That sideload policy cannot be bypassed.\n" +
+                    "\u2022 Toggle the idle guard in Settings \u2192 Pause in banking apps.",
+                "Backup & restore" to
+                    "Settings \u2192 Your data \u2192 Backup settings & training saves your counts, training, apps and preferences to a local JSON file using Android\u2019s file picker.\n" +
+                    "Restore from backup loads that file after a reinstall or on another phone.\n" +
+                    "The backup never leaves your phone unless you choose to share or store the file yourself."
             )
-            .setPositiveButton("Got it", null)
-            .show()
+        )
+    }
+
+    private fun showAccessibilityDisclosure() {
+        showInfoDialog(
+            "How Accessibility is used",
+            listOf(
+                "What AD SKIPPER does" to
+                    "\u2022 Finds and taps Skip buttons in apps you chose.\n" +
+                    "\u2022 Swipes ads in Instagram and WhatsApp Status when you enable those modes.\n" +
+                    "\u2022 Reads on-screen text for security-warning phrases so it can pause itself.",
+                "What it never does" to
+                    "It never reads or taps anything in banking and payment apps. Those apps are always idle, matched by package name and app label.",
+                "Privacy" to
+                    "No INTERNET permission; no analytics, ads, accounts or screen overlays. Screenshots of this app are blocked. Settings and training stay on this phone.",
+                "You stay in control" to
+                    "Enabled off, Home Pause, the Quick Settings tile, or Pause for payments fully turns the Accessibility service off.",
+                "Google Pay limitation" to
+                    "Google Pay and some bank apps may still refuse sideloaded Accessibility apps. That is their security policy; AD SKIPPER cannot bypass it. Pause before paying, restart if still blocked, or use your bank\u2019s UPI app."
+            )
+        )
     }
 
     private fun showPaymentPauseDialog() {
-        AlertDialog.Builder(this)
-            .setTitle("Payments blocked for safety?")
-            .setMessage(
-                "Google Pay (and some bank apps) pause payments whenever a sideloaded accessibility app is on. " +
-                    "AD SKIPPER is sideloaded, so this is not a bug in the app \u2014 and it cannot be bypassed safely.\n\n" +
-                    "1. Tap \"Pause & pay now\" \u2014 accessibility turns off.\n" +
-                    "2. Open Google Pay / your UPI app and pay.\n" +
-                    "   Still blocked? Restart your phone once, then pay before turning accessibility back on.\n" +
-                    "3. After paying, tap the \"AD SKIPPER paused for payments\" notification (or open Settings \u2192 Accessibility) " +
-                    "and switch AD SKIPPER back on.\n\n" +
-                    "Tip: turn on Settings \u2192 Auto-pause in payment apps to do step 1 automatically when a bank or UPI app opens. " +
-                    "Re-enabling Accessibility is still manual.\n\n" +
-                    "Paying with Paytm, PhonePe, BHIM, or your bank's own UPI app often avoids this check."
-            )
-            .setPositiveButton("Pause & pay now") { _, _ ->
+        showInfoDialog(
+            "Payments blocked for safety?",
+            listOf(
+                "Why it happens" to
+                    "Google Pay (and some bank apps) block payments while a sideloaded accessibility app is installed or enabled. AD SKIPPER is sideloaded, so Google\u2019s check cannot be bypassed safely.",
+                "1. Pause before paying" to
+                    "Tap \u201cPause & pay now\u201d \u2014 Accessibility turns fully off and AD SKIPPER leaves the accessibility list. The Home Pause button and Quick Settings tile do the same.",
+                "2. Open Google Pay / UPI and pay" to
+                    "Still blocked or asked to uninstall unverified apps? Restart the phone once while Accessibility stays off, then pay before turning AD SKIPPER back on. Pausing removes accessibility, but Google\u2019s sideload policy can still block until a restart.",
+                "3. Turn Accessibility back on" to
+                    "After paying, tap the \u201cAD SKIPPER paused for payments\u201d notification (or open Settings \u2192 Accessibility) and switch AD SKIPPER back on.",
+                "If it still blocks" to
+                    "If Google Pay still insists on uninstalling sideloaded apps, that is Google\u2019s policy and AD SKIPPER cannot bypass it. Use your bank\u2019s UPI app, or uninstall AD SKIPPER temporarily if you must use Google Pay.",
+                "Tip" to
+                    "Auto-pause in payment apps is ON by default, so step 1 happens automatically when a bank or UPI app opens. Re-enabling Accessibility is still manual."
+            ),
+            positive = "Pause & pay now",
+            onPositive = {
                 startService(
                     Intent(this, SkipService::class.java).setAction(SkipService.ACTION_PAYMENT_PAUSE)
                 )
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            negative = "Cancel"
+        )
     }
 
     private fun showWeeklyRecap(manual: Boolean = false) {
@@ -1297,7 +1577,8 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        if (::count.isInitialized) animateCount(Prefs.count(this))
+        syncEnabledState()
+        if (::count.isInitialized) animateCount(Prefs.lifetime(this), Prefs.weekCount(this))
         updateCharts()
         updateAgentStatus()
         renderMilestones()
@@ -1533,17 +1814,25 @@ class MainActivity : Activity() {
         }?.start() ?: run { congratsOverlay = null }
     }
 
-    // Animated count-up for the hero number
-    private fun animateCount(to: Int, fromZero: Boolean = false) {
+    // Animated count-up for the hero number: all-time / this week
+    private fun animateCount(to: Int, week: Int, fromZero: Boolean = false) {
         countAnimator?.cancel()
         val from = if (fromZero) 0 else shownCount
-        if (from == to) { count.text = to.toString(); return }
-        countAnimator = ValueAnimator.ofInt(from, to).apply {
+        val fromWeek = if (fromZero) 0 else shownWeek
+        if (from == to && fromWeek == week) {
+            count.text = to.toString()
+            countWeek.text = week.toString()
+            return
+        }
+        countAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 900
             interpolator = DecelerateInterpolator()
             addUpdateListener {
-                shownCount = it.animatedValue as Int
+                val f = it.animatedValue as Float
+                shownCount = Math.round(from + (to - from) * f)
+                shownWeek = Math.round(fromWeek + (week - fromWeek) * f)
                 count.text = shownCount.toString()
+                countWeek.text = shownWeek.toString()
             }
             start()
         }
@@ -1564,26 +1853,26 @@ class MainActivity : Activity() {
 
     private fun renderAlerts() {
         if (!built) return
-        val rows = findViewById<LinearLayout>(R.id.alertPhraseRows)
-        rows.removeAllViews()
         val hits = Prefs.alertHits(this)
         findViewById<TextView>(R.id.alertSummary).text = if (hits == 0) {
             "No warnings detected yet"
         } else {
             "Detected $hits time${if (hits == 1) "" else "s"} \u00b7 snoozes auto-resume"
         }
-        for (phrase in Prefs.alertPhrases(this)) {
-            rows.addView(TextView(this).apply {
-                text = "\u2022 $phrase"
-                textSize = 13f
-                setTextColor(getColor(R.color.text_muted))
-                setPadding(0, dp(6), 0, dp(6))
-                setOnClickListener {
-                    Prefs.setAlertPhrases(this@MainActivity, Prefs.alertPhrases(this@MainActivity) - phrase)
-                    Toast.makeText(this@MainActivity, "Phrase removed", Toast.LENGTH_SHORT).show()
-                    renderAlerts()
-                }
-            })
+        val alertAppsLabel = findViewById<TextView>(R.id.alertAppsLabel)
+        val alertAppGraph = findViewById<AppBreakdownView>(R.id.alertAppGraph)
+        val alertTop = Prefs.alertApps(this).entries.sortedByDescending { it.value }.take(5)
+        if (alertTop.isEmpty()) {
+            alertAppsLabel.visibility = View.GONE
+            alertAppGraph.visibility = View.GONE
+        } else {
+            alertAppsLabel.visibility = View.VISIBLE
+            alertAppGraph.visibility = View.VISIBLE
+            alertAppGraph.layoutParams = alertAppGraph.layoutParams.apply { height = dp(40 * alertTop.size) }
+            alertAppGraph.setData(
+                alertTop.map { appLabel(it.key) }.toTypedArray(),
+                alertTop.map { it.value }.toIntArray()
+            )
         }
         val sw = findViewById<MaterialSwitch>(R.id.alertSwitch)
         sw.isChecked = Prefs.alertAutoSnooze(this)
@@ -1591,13 +1880,56 @@ class MainActivity : Activity() {
     }
 
     private fun showAddPhraseDialog() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), dp(8))
+        }
+        val phrases = Prefs.alertPhrases(this)
+        content.addView(TextView(this).apply {
+            text = "All phrases (${phrases.size})"
+            setTextColor(getColor(R.color.text_primary))
+            textSize = 14f
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+            setPadding(0, dp(4), 0, dp(6))
+        })
+        if (phrases.isEmpty()) {
+            content.addView(TextView(this).apply {
+                text = "No phrases yet"
+                setTextColor(getColor(R.color.text_muted))
+                textSize = 13f
+            })
+        } else {
+            for (phrase in phrases) {
+                content.addView(TextView(this).apply {
+                    text = "\u2022 $phrase"
+                    setTextColor(getColor(R.color.text_muted))
+                    textSize = 13f
+                    setPadding(0, dp(5), 0, dp(5))
+                })
+            }
+        }
+        content.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
+            ).apply { topMargin = dp(12); bottomMargin = dp(12) }
+            setBackgroundColor(getColor(R.color.divider))
+        })
+        content.addView(TextView(this).apply {
+            text = "Add phrase"
+            setTextColor(getColor(R.color.text_primary))
+            textSize = 14f
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+            setPadding(0, 0, 0, dp(6))
+        })
         val input = EditText(this).apply {
             hint = "e.g. accessibility detected"
             setSingleLine()
         }
+        content.addView(input)
+        val scroll = ScrollView(this).apply { addView(content) }
         AlertDialog.Builder(this)
-            .setTitle("Add warning phrase")
-            .setView(input)
+            .setTitle("Warning phrases")
+            .setView(scroll)
             .setPositiveButton("Add") { _, _ ->
                 val p = input.text.toString().trim().lowercase()
                 if (p.length < 3) {
@@ -1606,8 +1938,9 @@ class MainActivity : Activity() {
                 }
                 Prefs.setAlertPhrases(this, (Prefs.alertPhrases(this) + p).distinct())
                 renderAlerts()
+                Toast.makeText(this, "Phrase added", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton("Close", null)
             .show()
     }
 

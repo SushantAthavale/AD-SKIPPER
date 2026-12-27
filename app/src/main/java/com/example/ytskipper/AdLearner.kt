@@ -37,6 +37,11 @@ object AdLearner {
         RegexOption.IGNORE_CASE
     )
 
+    fun isAdLabel(label: String?): Boolean {
+        val t = label?.trim() ?: return false
+        return t.isNotEmpty() && t.length <= MAX_LABEL && adLabel.matches(t)
+    }
+
     data class Rule(val word: String, val col: Int, val row: Int, val pct: Int) {
         val cell: String get() = "c${col}r$row"
         override fun toString(): String = "$word|$cell|$pct%"
@@ -224,10 +229,10 @@ object AdLearner {
             val cls = n.className?.toString() ?: ""
             if (cls.contains("EditText") || n.isEditable) out.editText = true
             val label = (n.text?.toString() ?: n.contentDescription?.toString())?.trim()
-            if (!out.ad && !label.isNullOrEmpty() && label.length <= MAX_LABEL && adLabel.matches(label)) {
+            if (!out.ad && isAdLabel(label)) {
                 n.getBoundsInScreen(rect)
                 out.ad = true
-                out.word = adLabel.find(label)?.groupValues?.get(1)?.lowercase()
+                out.word = adLabel.find(label ?: "")?.groupValues?.get(1)?.lowercase()
                 out.col = (rect.centerX() / w * 4).toInt().coerceIn(0, 3)
                 out.row = (rect.centerY() / h * 6).toInt().coerceIn(0, 5)
             }

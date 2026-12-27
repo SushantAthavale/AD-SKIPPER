@@ -6,6 +6,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -50,7 +52,40 @@ class SkipService : AccessibilityService() {
         val ALERT_VIBRATION = longArrayOf(0, 300, 150, 300)
         const val STATUS_ID = 900
         const val STATUS_CHANNEL = "status"
+
+        @Volatile private var instance: SkipService? = null
+
+        fun isEnabled(c: Context): Boolean {
+            val component = ComponentName(c, SkipService::class.java)
+            if (c.packageManager.getComponentEnabledSetting(component) ==
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED) return false
+            val expected = "${c.packageName}/${SkipService::class.java.name}"
+            val enabled = Settings.Secure.getString(
+                c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            return enabled.split(':').any { it.equals(expected, true) }
+        }
+
+        fun setComponentEnabled(c: Context, enabled: Boolean) {
+            val state = if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            c.packageManager.setComponentEnabledSetting(
+                ComponentName(c, SkipService::class.java), state, PackageManager.DONT_KILL_APP
+            )
+        }
+
+        /** Switches the accessibility service fully off. */
+        fun turnOff(): Boolean {
+            val s = instance ?: return false
+            instance = null
+            s.disableSelf()
+            setComponentEnabled(s, false)
+            SkipWidgetProvider.update(s)
+            return true
+        }
     }
+
+    private data class Match(val node: AccessibilityNodeInfo, val close: Boolean)
 
     private var lastStatusEnabled: Boolean? = null
     private var lastSnoozeActive = false
@@ -88,6 +123,24 @@ class SkipService : AccessibilityService() {
         "ad_skip_button",
         "video_ad_skip_button",
     )
+    private val closeViewIds = listOf(
+        "close_ad",
+        "close_ad_button",
+        "ad_close",
+        "ad_close_button",
+        "interstitial_close",
+        "dismiss_button",
+        "x_button",
+        "close_button",
+        "btn_close",
+        "iv_close",
+        "close_icon",
+    )
+    private val closeWordPattern = Regex(
+        "^\\s*(?:close|dismiss|exit)(?:\\s+(?:ad|ads|advert|advertisement|interstitial|promo|promotion|popup))*\\s*$",
+        RegexOption.IGNORE_CASE
+    )
+    private val closeSymbolPattern = Regex("^\\s*[xX×✕✖✗╳]\\s*$")
 
     override fun onCreate() {
         super.onCreate()
@@ -100,6 +153,9 @@ class SkipService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
+        setComponentEnabled(this, true)
+        Prefs.setEnabled(this, true)
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(PAYMENT_ID)
         nm.cancel(PAYMENT_PROMPT_ID)
@@ -110,7 +166,9 @@ class SkipService : AccessibilityService() {
         when (intent?.action) {
             ACTION_PAUSE -> {
                 Prefs.setEnabled(this, false)
-                updateStatus()
+                Prefs.clearSnooze(this)
+                Prefs.setAlertSnooze(this, false)
+                turnOff()
             }
             ACTION_RESUME -> {
                 Prefs.clearSnooze(this)
@@ -131,7 +189,7 @@ class SkipService : AccessibilityService() {
                 Prefs.setAlertSnooze(this, false)
                 Prefs.setEnabled(this, false)
                 (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ALERT_ID)
-                updateStatus()
+                turnOff()
             }
             ACTION_ALERT_MISS -> {
                 // "Not a warning": remember the phrase was a false alarm and resume
@@ -159,7 +217,7 @@ class SkipService : AccessibilityService() {
         createStatusChannel()
         createPaymentChannel()
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        val details = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        val details = Intent(this, ResumeActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(
             this, 11, details,
@@ -170,11 +228,11 @@ class SkipService : AccessibilityService() {
         builder.setSmallIcon(R.drawable.ic_notify)
             .setColor(0xFFFF3B30.toInt())
             .setContentTitle("AD SKIPPER paused for payments")
-            .setContentText("Accessibility is off so UPI apps accept payments. Tap after paying to turn it back on.")
+            .setContentText("Accessibility is fully off. Pay now; if Google Pay still blocks, restart the phone once.")
             .setStyle(Notification.BigTextStyle().bigText(
-                "Google Pay and some bank apps block payments while a sideloaded accessibility app is on.\n" +
+                "Accessibility is fully off, so bank and UPI apps no longer see AD SKIPPER.\n" +
                     "Pay now, then tap here \u2192 turn AD SKIPPER back on in Accessibility.\n" +
-                    "If Google Pay still blocks, restart your phone once, pay first, then turn accessibility back on."
+                    "If Google Pay still says \"unverified accessibility apps\" or blocks payment, restart the phone once while Accessibility stays off, pay first, then turn it back on. That policy cannot be bypassed."
             ))
             .setContentIntent(pi)
             .addAction(0, "Open Accessibility", pi)
@@ -184,7 +242,10 @@ class SkipService : AccessibilityService() {
         ) nm.notify(PAYMENT_ID, builder.build())
         nm.cancel(STATUS_ID)
         nm.cancel(PAYMENT_PROMPT_ID)
-        disableSelf()
+        Prefs.setEnabled(this, false)
+        Prefs.clearSnooze(this)
+        Prefs.setAlertSnooze(this, false)
+        if (!turnOff()) disableSelf()
     }
 
     private fun promptPaymentPause(pkg: String) {
@@ -206,11 +267,12 @@ class SkipService : AccessibilityService() {
         builder.setSmallIcon(R.drawable.ic_notify)
             .setColor(0xFFFF3B30.toInt())
             .setContentTitle("$app open \u00b7 pause before paying?")
-            .setContentText("Tap to turn Accessibility off so $app doesn't block payments.")
+            .setContentText("Tap to turn Accessibility fully off before paying. If $app still blocks, restart the phone once.")
             .setStyle(Notification.BigTextStyle().bigText(
                 "Bank and UPI apps may block payments while a sideloaded Accessibility app is on.\n" +
                     "Tap \"Pause skipping\" before paying, then open the \"AD SKIPPER paused for payments\" notification after paying to turn it back on.\n" +
-                    "Want this automatic? Turn on Auto-pause in payment apps in AD SKIPPER \u2192 Settings."
+                    "Google Pay may still ask to uninstall unverified accessibility apps or need one phone restart; that is Google's sideload policy and cannot be bypassed.\n" +
+                    "Auto-pause in payment apps is on by default in AD SKIPPER \u2192 Settings."
             ))
             .setContentIntent(pi)
             .addAction(0, "Pause skipping", pi)
@@ -256,6 +318,7 @@ class SkipService : AccessibilityService() {
 
     // Persistent status line: live count, snooze shortcuts, resume when snoozed
     private fun updateStatus() {
+        SkipWidgetProvider.update(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -403,6 +466,7 @@ class SkipService : AccessibilityService() {
         } ?: learnWarning(hay, muted) ?: return
         lastAlertFire = now
         Prefs.bumpAlertHits(this)
+        Prefs.bumpAlertApp(this, pkg)
         Prefs.setAlertSnooze(this, true)
         Prefs.setSnooze(this, now + 15 * 60_000L)
         showAlert(pkg, phrase)
@@ -539,7 +603,8 @@ class SkipService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != pkg) return
 
-        val skipNode = findSkip(root, pkg) ?: return
+        val match = findSkip(root, pkg) ?: return
+        val skipNode = match.node
 
         val viewId = skipNode.viewIdResourceName?.let { it.substringAfterLast("/") }
         val text = skipNode.text?.toString()
@@ -566,7 +631,8 @@ class SkipService : AccessibilityService() {
                 var retry = false
                 try {
                     val r = rootInActiveWindow
-                    val fresh = if (r != null && r.packageName?.toString() == pkg) findSkip(r, pkg) else null
+                    val freshMatch = if (r != null && r.packageName?.toString() == pkg) findSkip(r, pkg) else null
+                    val fresh = freshMatch?.node
                     if (fresh == null) {
                         Prefs.recordEvent(this@SkipService, viewId, text, contentDesc, isCountdown, false, pkg)
                         return
@@ -586,15 +652,18 @@ class SkipService : AccessibilityService() {
                         Prefs.bumpAppSkip(this@SkipService, pkg)
                         updateStatus()
                         val fid = fresh.viewIdResourceName?.let { it.substringAfterLast("/") }
-                        Prefs.autoLearn(
-                            this@SkipService, pkg, fid,
-                            fresh.text?.toString() ?: fresh.contentDescription?.toString()
-                        )
+                        val closed = freshMatch.close
+                        if (!closed) {
+                            Prefs.autoLearn(
+                                this@SkipService, pkg, fid,
+                                fresh.text?.toString() ?: fresh.contentDescription?.toString()
+                            )
+                        }
                         Prefs.recordEvent(
                             this@SkipService, fid, fresh.text?.toString(), fresh.contentDescription?.toString(),
                             isCountdown, true, pkg
                         )
-                        log("Clicked skip ($pkg, countdown=$isCountdown)")
+                        log("Clicked ${if (closed) "close" else "skip"} ($pkg, countdown=$isCountdown)")
                     } else {
                         // Detected but could not click - worth reviewing/training
                         Prefs.recordEvent(this@SkipService, viewId, text, contentDesc, isCountdown, false, pkg)
@@ -645,7 +714,7 @@ class SkipService : AccessibilityService() {
             (d.length <= MAX_LABEL_LENGTH && it.matches(d)) }
     }
 
-    private fun findSkip(root: AccessibilityNodeInfo, pkg: String): AccessibilityNodeInfo? {
+    private fun findSkip(root: AccessibilityNodeInfo, pkg: String): Match? {
         val blocked = Prefs.blockedFor(this, pkg)
         // 1. Learned + base view IDs (most reliable)
         val ids = (Prefs.learnedFor(this, pkg).toList() + baseSkipViewIds).distinct()
@@ -653,7 +722,7 @@ class SkipService : AccessibilityService() {
             if (id in blocked) continue
             root.findAccessibilityNodeInfosByViewId("$pkg:id/$id")
                 ?.firstOrNull { it.isVisibleToUser && it.packageName?.toString() == pkg }
-                ?.let { return it }
+                ?.let { return Match(it, false) }
         }
         // 2. Labels learned from user feedback (works for any app)
         val blockedLabels = Prefs.blockedLabelsFor(this, pkg)
@@ -665,7 +734,7 @@ class SkipService : AccessibilityService() {
                         (it.text?.toString()?.trim()?.equals(lbl, true) == true ||
                             it.contentDescription?.toString()?.trim()?.equals(lbl, true) == true)
                 }
-                ?.let { return it }
+                ?.let { return Match(it, false) }
         }
         // 2b. Global label library: labels that worked in other apps, most-used first.
         // Per-app labels above still take priority.
@@ -677,7 +746,7 @@ class SkipService : AccessibilityService() {
                         (it.text?.toString()?.trim()?.equals(lbl, true) == true ||
                             it.contentDescription?.toString()?.trim()?.equals(lbl, true) == true)
                 }
-                ?.let { return it }
+                ?.let { return Match(it, false) }
         }
         // 3. Text / content-description based search
         for (pattern in listOf("Skip", "skip", "SKIP")) {
@@ -687,9 +756,111 @@ class SkipService : AccessibilityService() {
                         isSkipLabel(it) &&
                         it.viewIdResourceName?.substringAfterLast("/") !in blocked
                 }
-                ?.let { return it }
+                ?.let { return Match(it, false) }
         }
+        // 4. X / Close button on ad popups in selected apps
+        findClose(root, pkg, blocked, blockedLabels)?.let { return Match(it, true) }
         return null
+    }
+
+    private fun findClose(
+        root: AccessibilityNodeInfo,
+        pkg: String,
+        blocked: Set<String>,
+        blockedLabels: Set<String>
+    ): AccessibilityNodeInfo? {
+        var candidate: AccessibilityNodeInfo? = null
+        for (id in closeViewIds) {
+            if (id in blocked) continue
+            candidate = root.findAccessibilityNodeInfosByViewId("$pkg:id/$id")
+                ?.firstOrNull { isCloseCandidate(it, pkg, blocked, blockedLabels) }
+            if (candidate != null) break
+        }
+        if (candidate == null) {
+            // findAccessibilityNodeInfosByText misses some WebView nodes (Chrome),
+            // so walk the tree directly and check each node's text/description.
+            val stack = ArrayDeque<AccessibilityNodeInfo>()
+            stack.add(root)
+            var seen = 0
+            while (stack.isNotEmpty() && seen < 600) {
+                val n = stack.removeFirst()
+                seen++
+                if (!n.isVisibleToUser || n.packageName?.toString() != pkg) continue
+                if (isCloseCandidate(n, pkg, blocked, blockedLabels)) {
+                    candidate = n
+                    break
+                }
+                for (i in 0 until n.childCount) n.getChild(i)?.let { stack.addLast(it) }
+            }
+        }
+        val c = candidate ?: return null
+        return if (hasAdCue(root, c, pkg)) c else null
+    }
+
+    private fun isCloseCandidate(
+        n: AccessibilityNodeInfo,
+        pkg: String,
+        blocked: Set<String>,
+        blockedLabels: Set<String>
+    ): Boolean {
+        if (!n.isVisibleToUser || n.isPassword || n.isEditable) return false
+        if (n.packageName?.toString() != pkg) return false
+        val id = n.viewIdResourceName?.substringAfterLast("/")
+        if (id != null && id in blocked) return false
+        if (!clickableInTree(n, pkg)) return false
+        val t = n.text?.toString()?.trim().orEmpty()
+        val d = n.contentDescription?.toString()?.trim().orEmpty()
+        if ((t.isNotEmpty() && t.lowercase() in blockedLabels) ||
+            (d.isNotEmpty() && d.lowercase() in blockedLabels)
+        ) return false
+        val word = closeWordPattern.matches(t) || closeWordPattern.matches(d)
+        val symbol = closeSymbolPattern.matches(t) || closeSymbolPattern.matches(d)
+        if (!word && !symbol) return false
+        if (word) return true
+        val r = android.graphics.Rect()
+        n.getBoundsInScreen(r)
+        val dm = resources.displayMetrics
+        if (r.width() <= 0 || r.height() <= 0) return false
+        if (r.centerX() < dm.widthPixels * 0.5f) return false
+        if (r.width() > dm.widthPixels * 0.35f || r.height() > dm.heightPixels * 0.2f) return false
+        return true
+    }
+
+    private fun clickableInTree(node: AccessibilityNodeInfo, pkg: String): Boolean {
+        var n: AccessibilityNodeInfo? = node
+        var hops = 0
+        while (n != null && hops < 4) {
+            if (n.packageName?.toString() != pkg) return false
+            if (n.isClickable && n.isEnabled) return true
+            n = n.parent
+            hops++
+        }
+        return false
+    }
+
+    private fun hasAdCue(root: AccessibilityNodeInfo, candidate: AccessibilityNodeInfo, pkg: String): Boolean {
+        val own = listOfNotNull(
+            candidate.text?.toString(),
+            candidate.contentDescription?.toString(),
+            candidate.viewIdResourceName
+        ).joinToString(" ")
+        if (AdLearner.isAdLabel(own) ||
+            Regex("\\b(ad|ads|advert|advertisement|interstitial|promo|promotion|sponsored)\\b",
+                RegexOption.IGNORE_CASE).containsMatchIn(own)
+        ) return true
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.add(root)
+        var seen = 0
+        while (stack.isNotEmpty() && seen < 800) {
+            val n = stack.removeFirst()
+            seen++
+            if (!n.isVisibleToUser) continue
+            if (n.packageName?.toString() == pkg && !n.isPassword &&
+                (AdLearner.isAdLabel(n.text?.toString()) || AdLearner.isAdLabel(n.contentDescription?.toString()))
+            ) return true
+            for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+        }
+        return false
     }
 
     private fun clickNode(node: AccessibilityNodeInfo, pkg: String): Boolean {
@@ -712,12 +883,19 @@ class SkipService : AccessibilityService() {
         pending = false
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (instance === this) instance = null
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
+        if (instance === this) instance = null
         handler.removeCallbacksAndMessages(null)
         pending = false
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(STATUS_ID)
         nm.cancel(PAYMENT_PROMPT_ID)
+        SkipWidgetProvider.update(this)
         super.onDestroy()
     }
 }

@@ -20,13 +20,22 @@ object Prefs {
     private val intMapType: Type = object : TypeToken<MutableMap<String, Int>>() {}.type
 
     fun enabled(c: Context) = sp(c).getBoolean("enabled", true)
-    fun setEnabled(c: Context, v: Boolean) = sp(c).edit().putBoolean("enabled", v).apply()
+    fun setEnabled(c: Context, v: Boolean) {
+        sp(c).edit().putBoolean("enabled", v).apply()
+        SkipWidgetProvider.update(c)
+    }
 
     // Temporary pause: skipping is suppressed until the timestamp, then resumes by itself
     fun snoozedUntil(c: Context) = sp(c).getLong("snoozed_until", 0L)
     fun isSnoozed(c: Context) = snoozedUntil(c) > System.currentTimeMillis()
-    fun setSnooze(c: Context, untilMs: Long) = sp(c).edit().putLong("snoozed_until", untilMs).apply()
-    fun clearSnooze(c: Context) = sp(c).edit().putLong("snoozed_until", 0L).apply()
+    fun setSnooze(c: Context, untilMs: Long) {
+        sp(c).edit().putLong("snoozed_until", untilMs).apply()
+        SkipWidgetProvider.update(c)
+    }
+    fun clearSnooze(c: Context) {
+        sp(c).edit().putLong("snoozed_until", 0L).apply()
+        SkipWidgetProvider.update(c)
+    }
     fun alertSnooze(c: Context) = sp(c).getBoolean("snooze_from_alert", false)
     fun setAlertSnooze(c: Context, v: Boolean) = sp(c).edit().putBoolean("snooze_from_alert", v).apply()
     fun snoozeMinutesLeft(c: Context): Int {
@@ -91,7 +100,7 @@ object Prefs {
 
     fun safeGuard(c: Context) = sp(c).getBoolean("safe_guard", true)
     fun setSafeGuard(c: Context, v: Boolean) = sp(c).edit().putBoolean("safe_guard", v).apply()
-    fun autoPausePay(c: Context) = sp(c).getBoolean("auto_pause_pay", false)
+    fun autoPausePay(c: Context) = sp(c).getBoolean("auto_pause_pay", true)
     fun setAutoPausePay(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_pause_pay", v).apply()
 
     fun weeklyRecapAt(c: Context) = sp(c).getLong("weekly_recap_at", 0L)
@@ -106,6 +115,21 @@ object Prefs {
     fun setGuardSnoozeUntil(c: Context, v: Long) = sp(c).edit().putLong("guard_snooze_until", v).apply()
     fun alertHits(c: Context) = sp(c).getInt("alert_hits", 0).coerceAtLeast(0)
     fun bumpAlertHits(c: Context) = sp(c).edit().putInt("alert_hits", alertHits(c) + 1).apply()
+
+    fun alertApps(c: Context): Map<String, Int> {
+        val json = sp(c).getString("alert_apps", null) ?: return emptyMap()
+        return try {
+            gson.fromJson<MutableMap<String, Int>>(json, mapIntType) ?: emptyMap()
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun bumpAlertApp(c: Context, pkg: String) {
+        val m = alertApps(c).toMutableMap()
+        m[pkg] = (m[pkg] ?: 0) + 1
+        sp(c).edit().putString("alert_apps", gson.toJson(m)).apply()
+    }
     fun delay(c: Context) = sp(c).getInt("delay", 300).coerceIn(0, 2000)
     fun setDelay(c: Context, v: Int) = sp(c).edit().putInt("delay", v.coerceIn(0, 2000)).apply()
     fun count(c: Context) = sp(c).getInt("count", 0).coerceAtLeast(0)
@@ -390,6 +414,7 @@ object Prefs {
             .putInt("week_count", week)
             .putInt("lifetime", lifetime(c) + 1)
             .apply()
+        SkipWidgetProvider.update(c)
 
         if (week in Milestones.STEPS) {
             recordMilestone(c, week)
@@ -551,6 +576,7 @@ object Prefs {
             .putInt("wa_seen", 0).putInt("wa_would", 0).putInt("wa_swiped", 0)
             .putInt("wa_partial", 0).putInt("ln_would", 0)
             .apply()
+        SkipWidgetProvider.update(c)
     }
 
     // Instagram Reels: off / learn (count only) / active (swipe past ad)
@@ -601,11 +627,19 @@ object Prefs {
         return hourly.reversedArray()
     }
 
-    // Correct = label 1 (true positive); wrong (0) and missed (2) count against accuracy
+    // Labeled events override: 1 = correct, 0/2 = wrong or missed.
+    // Unlabeled events count as correct only when the skip/close click succeeded.
     fun getSuccessRate(c: Context): Double {
-        val labeled = getEvents(c).filter { it.userLabel != -1 }
-        if (labeled.isEmpty()) return 1.0
-        return labeled.count { it.userLabel == 1 }.toDouble() / labeled.size
+        val events = getEvents(c)
+        if (events.isEmpty()) return 1.0
+        val correct = events.count {
+            when (it.userLabel) {
+                1 -> true
+                0, 2 -> false
+                else -> it.wasClicked
+            }
+        }
+        return correct.toDouble() / events.size
     }
 
     // --- Backup / restore / export ---
@@ -660,6 +694,7 @@ object Prefs {
             n++
         }
         e.apply()
+        SkipWidgetProvider.update(c)
         return n
     }
 }

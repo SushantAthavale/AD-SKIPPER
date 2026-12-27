@@ -18,6 +18,12 @@
 - Screen privacy: FLAG_SECURE blocks screenshots and the recent-apps thumbnail of this app.
 - No backups: allowBackup=false, so settings are not copied to cloud backups.
 - Release builds: code shrinking/obfuscation on, and all logging stripped.
+- Payment apps: banking and payment apps are always idle (package name and label match); no screen
+  reading or taps. Pause / Enabled off / Quick Settings tile fully disables the Accessibility service
+  component. AD SKIPPER never hides from or bypasses payment-app security checks.
+- Accessibility disclosure: Settings > Privacy > "How Accessibility is used" explains the service,
+  the data it reads, payment-app exclusions, and the limit that sideloaded apps may be blocked by
+  Google Pay or bank apps.
 
 Tips: only install the APK you built yourself; sign release builds with your own keystore;
 keep Android and your apps updated.

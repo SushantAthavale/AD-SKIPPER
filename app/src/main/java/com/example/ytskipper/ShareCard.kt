@@ -104,8 +104,7 @@ object ShareCard {
         applyPalette(activity)
         val week = Prefs.weekCount(activity)
         val lifetime = Prefs.lifetime(activity)
-        val labeled = Prefs.labeledCount(activity)
-        val accuracy = if (labeled > 0) "${(Prefs.getSuccessRate(activity) * 100).toInt()}%" else "\u2014"
+        val accuracy = if (Prefs.eventCount(activity) > 0) "${Math.round(Prefs.getSuccessRate(activity) * 100)}%" else "\u2014"
         val days = lastSevenDays(activity)
 
         val bmp = Bitmap.createBitmap((W * S).toInt(), (H * S).toInt(), Bitmap.Config.ARGB_8888)
