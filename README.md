@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](#)
 [![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?logo=kotlin&logoColor=white)](#)
-[![Version](https://img.shields.io/badge/version-2.4.0-FF3B30)](#)
+[![Version](https://img.shields.io/badge/version-2.5.0-FF3B30)](#)
 [![No Internet](https://img.shields.io/badge/Internet-permission%20not%20requested-34C759)](#privacy)
 
 AD SKIPPER watches the apps you already use, finds **Skip**, **Ad**, and **Sponsored** controls on screen,
@@ -28,6 +28,7 @@ All builds are signed APKs you can install directly (enable "Install unknown app
 
 | Version | Date | Download | Notes |
 |:--|:--|:--|:--|
+| **v2.5.0** | 2026-12-31 | [AD-SKIPPER-2.5.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.5.0/AD-SKIPPER-2.5.0-stable.apk) | Dynamic More ads modes, training confidence rings, Wrong tap undo action, in-app What's new |
 | **v2.4.0** | 2026-12-28 | [AD-SKIPPER-2.4.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.4.0/AD-SKIPPER-2.4.0-stable.apk) | Home widget and Quick Settings tile, X-close detection, per-app security alerts, animated backup/restore, Google Pay auto-pause |
 | **v2.3.2** | 2026-12-21 | [AD-SKIPPER-2.3.2-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.3.2/AD-SKIPPER-2.3.2-stable.apk) | Pause-before-paying notification on bank/UPI open, plus opt-in Auto-pause in payment apps |
 | **v2.3.1** | 2026-12-21 | [AD-SKIPPER-2.3.1-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.3.1/AD-SKIPPER-2.3.1-stable.apk) | "Payments blocked for safety" fix: Pause before paying button disables accessibility, then resumes |
@@ -78,9 +79,9 @@ that just tap "Skip" on ads. AD SKIPPER handles this itself:
 - Note: notification shade, framework dialogs, and keyboards never drop the guard while a bank app is foreground.
 - You can turn this off in **Settings → Pause in banking apps**.
 - Turning off **Enabled** (Settings) or **Pause** (Home) fully disables Accessibility. Many bank/UPI apps then work immediately; Google Pay may still need one phone restart because it blocks sideloaded accessibility apps. Add the **AD SKIPPER Quick Settings tile** to pause in one tap; tap it again to reopen Accessibility settings and resume.
-- **Automatic (default):** **Settings → Auto-pause in payment apps** is on by default and turns Accessibility fully off as soon as a bank or UPI app opens. Pay, then tap the "AD SKIPPER paused for payments" notification to re-enable Accessibility (always manual; Android does not let an app re-enable its own service).
+- **Automatic (default):** **Settings → Auto-pause in payment apps** is on by default and turns Accessibility fully off as soon as a bank or UPI app opens. Google Pay is then reopened fresh so its accessibility check runs after the pause. Pay, then tap the "AD SKIPPER paused for payments" notification to re-enable Accessibility (always manual; Android does not let an app re-enable its own service).
 - **Manual prompt:** turn auto-pause off and opening a bank or UPI app posts a *"<App> open · pause before paying?"* notification. Tap **Pause skipping** before paying; the paused notification takes you back to Accessibility to switch AD SKIPPER on after paying.
-- **Google Pay says "Payments blocked for safety" or "unverified accessibility apps"?** Use **Settings → Payments blocked? Pause before paying** (or the prompt/auto-pause above). Pausing removes AD SKIPPER from accessibility, but Google's sideloaded-app policy can still block until you restart the phone once while Accessibility stays off; pay before re-enabling Accessibility. That policy cannot be bypassed; use your bank's UPI app if it persists.
+- **Google Pay says "Payments blocked for safety" or "unverified accessibility apps"?** Use **Settings → Payments blocked? Pause before paying** (or the prompt/auto-pause above). If Google Pay was already open, close it from recents and tap **Open Google Pay** on the paused notification so it launches fresh with Accessibility off. Pausing removes AD SKIPPER from accessibility, but Google's sideloaded-app policy can still block until you restart the phone once while Accessibility stays off; pay before re-enabling Accessibility. That policy cannot be bypassed; use your bank's UPI app if it persists.
 
 If a bank app still refuses, switch AD SKIPPER off in **Settings → Accessibility** while
 using that app; skipping resumes when you turn it back on.
@@ -108,10 +109,13 @@ using that app; skipping resumes when you turn it back on.
 - Automatic skip-button detection
 - Countdown-aware tapping (waits for "Skip in N" to hit zero)
 - Self-training view IDs + text labels per app
+- Add any non-sensitive app and switch Off / Practice / Auto-skip per app
+- Training confidence rings with live match scores
+- Undo a wrong auto-skip from the status notification
 - Cross-app label library shared between apps
 - Pause / resume + snooze from Home
 - Recent activity list + weekly recap
-- Milestone tracking and history
+- Milestone tracking, notifications, and congratulations overlay
 - Per-app skip breakdown
 - App picker with search
 
@@ -119,7 +123,7 @@ using that app; skipping resumes when you turn it back on.
 <td width="50%">
 
 ### Quality of life
-- Daily / update launch splash
+- Daily / update launch splash and What's new release dialog
 - Shareable stats card (image export)
 - Security stand-down with alert notification
 - One-tap "Not a warning" alert correction

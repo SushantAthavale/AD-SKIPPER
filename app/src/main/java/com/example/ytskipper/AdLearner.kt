@@ -28,7 +28,7 @@ object AdLearner {
     private const val SWIPE_PAUSE_MS = 800L
     private const val RECHECK_MS = 150L
     private const val MAX_LABEL = 40
-    private const val RULE_PCT = 70
+    const val RULE_PCT = 70
 
     private val adLabel = Regex(
         "^\\s*(ad|advert|sponsored|promoted|anzeige|werbung|publicité|publicidad|" +
@@ -143,6 +143,26 @@ object AdLearner {
         persist(c)
     }
 
+    fun isLearnable(c: android.content.Context, pkg: String): Boolean {
+        if (Config.isSensitive(pkg) || pkg == Prefs.DEFAULT_PKG) return false
+        return Config.isLearnApp(pkg) || pkg in Prefs.apps(c)
+    }
+
+    fun allowMoreTraining(c: android.content.Context) {
+        val d = load(c)
+        if (d.done || d.reviews >= Config.TRAIN_LIMIT) {
+            d.reviews = 0
+            d.done = false
+            persist(c)
+        }
+    }
+
+    fun confidenceFor(app: LearnApp?): Int {
+        if (app == null || app.n <= 0) return 0
+        val best = app.c?.values?.maxOrNull() ?: return 0
+        return best * 100 / app.n
+    }
+
     fun ruleFor(app: LearnApp?): Rule? {
         if (app == null || app.n < Config.TRAIN_MIN) return null
         val best = app.c?.maxByOrNull { it.value } ?: return null
@@ -197,7 +217,13 @@ object AdLearner {
 
         val root = service.rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: return
-        if (!Config.isLearnApp(pkg)) return
+        if (!isLearnable(service, pkg)) {
+            if (pkg != curPkg) {
+                curPkg = pkg
+                reset()
+            }
+            return
+        }
         if (pkg != curPkg) {
             curPkg = pkg
             reset()

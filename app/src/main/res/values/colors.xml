@@ -23,7 +23,7 @@
     <color name="surface_alt">#F4F3F1</color>
     <color name="surface_container">#F6F5F3</color>
     <color name="surface_container_high">#F1F0ED</color>
-    <color name="hero_bg">#E5E6EA</color>
+    <color name="hero_bg">#F1F0ED</color>
     <color name="text_primary">#21201E</color>
     <color name="text_secondary">#4F4E4C</color>
     <color name="text_muted">@color/wethersfield_moss</color>

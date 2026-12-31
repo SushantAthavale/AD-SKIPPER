@@ -22,6 +22,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 import java.util.concurrent.atomic.AtomicLong
 
 class SkipService : AccessibilityService() {
@@ -40,11 +41,28 @@ class SkipService : AccessibilityService() {
         const val ACTION_ALERT_MISS = "com.example.ytskipper.action.ALERT_MISS"
         const val ACTION_GUARD_SNOOZE = "com.example.ytskipper.action.GUARD_SNOOZE"
         const val ACTION_PAYMENT_PAUSE = "com.example.ytskipper.action.PAYMENT_PAUSE"
+        const val ACTION_WRONG_TAP = "com.example.ytskipper.action.WRONG_TAP"
+        const val UNDO_WINDOW_MS = 120_000L
         const val PAYMENT_ID = 907
         const val PAYMENT_PROMPT_ID = 908
         const val PAYMENT_CHANNEL = "payments_v1"
         const val EXTRA_PHRASE = "phrase"
         const val EXTRA_MINUTES = "minutes"
+        const val EXTRA_OPEN_PAY = "open_pay"
+        val PAY_APPS = listOf(
+            "com.google.android.apps.nbu.paisa.user",
+            "com.google.android.apps.walletnfcrel"
+        )
+
+        fun isPayApp(pkg: String) = pkg in PAY_APPS
+
+        fun payAppIntent(c: Context): Intent? {
+            for (pkg in PAY_APPS) {
+                val i = c.packageManager.getLaunchIntentForPackage(pkg) ?: continue
+                return i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
+            return null
+        }
         const val ALERT_ID = 901
         const val ALERT_CHANNEL = "alerts_v2"
         const val ALERT_COOLDOWN_MS = 10 * 60 * 1000L
@@ -208,12 +226,32 @@ class SkipService : AccessibilityService() {
                 )
                 updateStatus()
             }
-            ACTION_PAYMENT_PAUSE -> pauseForPayments()
+            ACTION_PAYMENT_PAUSE -> pauseForPayments(intent.getBooleanExtra(EXTRA_OPEN_PAY, false))
+            ACTION_WRONG_TAP -> undoLastClick()
         }
         return super.onStartCommand(intent, flags, startId)
     }
 
-    private fun pauseForPayments() {
+    private fun undoableLastClick(): Prefs.TrainEvent? {
+        val e = Prefs.getRecentEvents(this, 1).firstOrNull() ?: return null
+        if (!e.wasClicked || e.userLabel != -1) return null
+        if (e.viewId == "ig_ad_swipe" || e.viewId == "wa_ad_swipe" || e.viewId == "ln_ad_swipe") return null
+        return e.takeIf { System.currentTimeMillis() - it.timestamp <= UNDO_WINDOW_MS }
+    }
+
+    private fun undoLastClick() {
+        if (undoableLastClick() == null) {
+            Toast.makeText(this, "No recent tap to undo", Toast.LENGTH_SHORT).show()
+            updateStatus()
+            return
+        }
+        Prefs.labelEvent(this, 0, 0)
+        Prefs.learnFromFeedback(this)
+        Toast.makeText(this, "Marked wrong \u2014 agent won't repeat this", Toast.LENGTH_SHORT).show()
+        updateStatus()
+    }
+
+    private fun pauseForPayments(openPay: Boolean = false) {
         createStatusChannel()
         createPaymentChannel()
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -223,20 +261,29 @@ class SkipService : AccessibilityService() {
             this, 11, details,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val pay = payAppIntent(this)
+        val payPi = pay?.let {
+            PendingIntent.getActivity(
+                this, 13, it,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+        }
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, PAYMENT_CHANNEL)
         else Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH)
         builder.setSmallIcon(R.drawable.ic_notify)
             .setColor(0xFFFF3B30.toInt())
             .setContentTitle("AD SKIPPER paused for payments")
-            .setContentText("Accessibility is fully off. Pay now; if Google Pay still blocks, restart the phone once.")
+            .setContentText("Accessibility is fully off. Close Google Pay from recents, then reopen it to pay.")
             .setStyle(Notification.BigTextStyle().bigText(
-                "Accessibility is fully off, so bank and UPI apps no longer see AD SKIPPER.\n" +
-                    "Pay now, then tap here \u2192 turn AD SKIPPER back on in Accessibility.\n" +
-                    "If Google Pay still says \"unverified accessibility apps\" or blocks payment, restart the phone once while Accessibility stays off, pay first, then turn it back on. That policy cannot be bypassed."
+                "Accessibility is fully off, so Google Pay and UPI apps no longer see AD SKIPPER.\n" +
+                    "If Google Pay was already open, close it from recents and tap \"Open Google Pay\" to reopen it before paying.\n" +
+                    "After paying, tap here \u2192 turn AD SKIPPER back on in Accessibility.\n" +
+                    "Still blocked? Restart the phone once while Accessibility stays off, pay first, then turn it back on. Google's sideload policy cannot be bypassed."
             ))
             .setContentIntent(pi)
             .addAction(0, "Open Accessibility", pi)
             .setAutoCancel(true)
+        if (payPi != null) builder.addAction(0, "Open Google Pay", payPi)
         if (Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         ) nm.notify(PAYMENT_ID, builder.build())
@@ -246,6 +293,11 @@ class SkipService : AccessibilityService() {
         Prefs.clearSnooze(this)
         Prefs.setAlertSnooze(this, false)
         if (!turnOff()) disableSelf()
+        if (openPay) pay?.let {
+            runCatching { startActivity(it) }.onFailure { e ->
+                Log.w(TAG, "pay relaunch failed", e)
+            }
+        }
     }
 
     private fun promptPaymentPause(pkg: String) {
@@ -401,9 +453,18 @@ class SkipService : AccessibilityService() {
                 builder.addAction(0, "Snooze 4h", actionIntent(ACTION_GUARD_SNOOZE, 8, 240))
             }
         } else {
-            builder.addAction(0, "5m", actionIntent(ACTION_SNOOZE, 2, 5))
-            builder.addAction(0, "15m", actionIntent(ACTION_SNOOZE, 3, 15))
-            builder.addAction(0, "1h", actionIntent(ACTION_SNOOZE, 4, 60))
+            val undoable = undoableLastClick()
+            if (undoable != null) {
+                builder.addAction(0, "Wrong tap", actionIntent(ACTION_WRONG_TAP, 10, 0))
+                builder.addAction(0, "5m", actionIntent(ACTION_SNOOZE, 2, 5))
+                builder.addAction(0, "1h", actionIntent(ACTION_SNOOZE, 4, 60))
+                val undoLeft = undoable.timestamp + UNDO_WINDOW_MS - System.currentTimeMillis()
+                handler.postDelayed(statusRefresh, undoLeft.coerceAtLeast(500) + 100)
+            } else {
+                builder.addAction(0, "5m", actionIntent(ACTION_SNOOZE, 2, 5))
+                builder.addAction(0, "15m", actionIntent(ACTION_SNOOZE, 3, 15))
+                builder.addAction(0, "1h", actionIntent(ACTION_SNOOZE, 4, 60))
+            }
         }
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(STATUS_ID, builder.build())
         if (snoozed) {
@@ -563,7 +624,7 @@ class SkipService : AccessibilityService() {
             }
             if (entered && !quiet) {
                 if (Prefs.autoPausePay(this)) {
-                    pauseForPayments()
+                    pauseForPayments(isPayApp(pkg))
                     return
                 }
                 promptPaymentPause(pkg)
@@ -596,6 +657,9 @@ class SkipService : AccessibilityService() {
         if (Config.isLearnApp(pkg)) {
             if (enabledNow) AdLearner.process(this)
             return
+        }
+        if (AdLearner.isLearnable(this, pkg)) {
+            if (enabledNow) AdLearner.process(this)
         }
         if (pkg !in userApps) return
         if (pending || !enabledNow || rateLimited()) return
@@ -650,7 +714,6 @@ class SkipService : AccessibilityService() {
                         recentClicks.addLast(SystemClock.elapsedRealtime())
                         Prefs.addCount(this@SkipService)
                         Prefs.bumpAppSkip(this@SkipService, pkg)
-                        updateStatus()
                         val fid = fresh.viewIdResourceName?.let { it.substringAfterLast("/") }
                         val closed = freshMatch.close
                         if (!closed) {
@@ -663,6 +726,7 @@ class SkipService : AccessibilityService() {
                             this@SkipService, fid, fresh.text?.toString(), fresh.contentDescription?.toString(),
                             isCountdown, true, pkg
                         )
+                        updateStatus()
                         log("Clicked ${if (closed) "close" else "skip"} ($pkg, countdown=$isCountdown)")
                     } else {
                         // Detected but could not click - worth reviewing/training

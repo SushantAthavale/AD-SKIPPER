@@ -7,6 +7,7 @@ import android.animation.ValueAnimator
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -17,6 +18,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -39,7 +41,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.webkit.WebView
 import android.widget.BaseAdapter
 import android.widget.CheckedTextView
@@ -55,6 +56,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.slider.Slider
 import java.text.SimpleDateFormat
@@ -74,7 +76,6 @@ class MainActivity : Activity() {
     private lateinit var count: TextView
     private lateinit var countWeek: TextView
     private lateinit var hourlyChart: SkipChartView
-    private lateinit var milestoneTimeline: LinearLayout
     private lateinit var cycleLabel: TextView
     private lateinit var recentList: LinearLayout
     private lateinit var controlStatus: TextView
@@ -98,6 +99,10 @@ class MainActivity : Activity() {
     private var shareOnBuild = false
     private var syncingEnabledSwitch = false
     private val AUTH_WINDOW_MS = 60_000L
+    private val MOTION_PRESS = 100L
+    private val MOTION_RELEASE = 160L
+    private val MOTION_PAGE = 240L
+    private val MOTION_STAGGER = 24L
     private val REQ_BACKUP = 501
     private val REQ_RESTORE = 502
     private val dateFormat = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
@@ -271,18 +276,21 @@ class MainActivity : Activity() {
         v.setTextColor(getColor(if (ok) R.color.good else R.color.red))
         v.visibility = View.VISIBLE
         v.alpha = 0f
-        v.translationY = dp(16).toFloat()
-        v.scaleX = 0.88f
-        v.scaleY = 0.88f
+        v.translationY = dp(12).toFloat()
+        v.scaleX = 0.98f
+        v.scaleY = 0.98f
         if (ok) {
             v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                .setDuration(440).setInterpolator(OvershootInterpolator(1.15f)).start()
+                .setDuration(MOTION_PAGE).setInterpolator(DecelerateInterpolator()).start()
         } else {
             v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                .setDuration(260).setInterpolator(DecelerateInterpolator()).withEndAction {
+                .setDuration(220).setInterpolator(DecelerateInterpolator()).withEndAction {
                     ObjectAnimator.ofFloat(v, "translationX", 0f, -dp(8).toFloat(), dp(8).toFloat(),
-                        -dp(5).toFloat(), dp(5).toFloat(), 0f)
-                        .setDuration(340).start()
+                        -dp(5).toFloat(), dp(5).toFloat(), 0f).apply {
+                        duration = 300
+                        interpolator = DecelerateInterpolator()
+                        start()
+                    }
                 }.start()
         }
         v.postDelayed(hideDataStatus, 3200)
@@ -291,25 +299,58 @@ class MainActivity : Activity() {
     private fun addPressAnim(v: View) {
         v.setOnTouchListener { view, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN ->
-                    view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).start()
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                    view.animate().scaleX(1f).scaleY(1f).setDuration(180)
-                        .setInterpolator(OvershootInterpolator()).start()
+                MotionEvent.ACTION_DOWN -> {
+                    view.animate().cancel()
+                    view.animate().scaleX(0.98f).scaleY(0.98f)
+                        .setDuration(MOTION_PRESS).setInterpolator(DecelerateInterpolator()).start()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.animate().cancel()
+                    view.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(MOTION_RELEASE).setInterpolator(DecelerateInterpolator()).start()
+                }
             }
             false
         }
+    }
+
+    private fun animateText(tv: TextView, value: String) {
+        if (tv.text.toString() == value) return
+        if (tv.visibility != View.VISIBLE) {
+            tv.text = value
+            tv.alpha = 0f
+            tv.visibility = View.VISIBLE
+            tv.animate().alpha(1f).setDuration(MOTION_RELEASE)
+                .setInterpolator(DecelerateInterpolator()).start()
+            return
+        }
+        tv.animate().cancel()
+        tv.animate().alpha(0f).setDuration(80).withEndAction {
+            tv.text = value
+            tv.animate().alpha(1f).setDuration(MOTION_RELEASE)
+                .setInterpolator(DecelerateInterpolator()).start()
+        }.start()
     }
 
     private fun buildUi() {
         built = true
         setContentView(R.layout.activity_main)
         applyTheme(findViewById(R.id.rootLayout), Prefs.oldTheme(this))
+        val whatsNewBanner = findViewById<View>(R.id.whatsNewBanner)
+        whatsNewBanner.visibility = if (Prefs.whatsNewSeen(this) != BuildConfig.VERSION_NAME) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.whatsNewBannerTitle).text = "New in v${ReleaseNotes.VERSION}"
+        findViewById<MaterialButton>(R.id.btnWhatsNewView).setOnClickListener { showWhatsNew() }
+        findViewById<TextView>(R.id.btnWhatsNewClose).setOnClickListener {
+            Prefs.setWhatsNewSeen(this@MainActivity, BuildConfig.VERSION_NAME)
+            whatsNewBanner.visibility = View.GONE
+        }
         // Logo splash on first launch, after an update, and on the first open of each day
         val firstRun = !Prefs.onboarded(this)
+        val previousVersion = Prefs.splashVersion(this)
+        val updated = !firstRun && previousVersion.isNotEmpty() && previousVersion != BuildConfig.VERSION_NAME
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val showIntro = firstRun ||
-            Prefs.splashVersion(this) != BuildConfig.VERSION_NAME ||
+            previousVersion != BuildConfig.VERSION_NAME ||
             Prefs.splashDay(this) != today
         if (showIntro) {
             Prefs.setSplashVersion(this, BuildConfig.VERSION_NAME)
@@ -321,12 +362,13 @@ class MainActivity : Activity() {
         count = findViewById(R.id.count)
         countWeek = findViewById(R.id.countWeek)
         hourlyChart = findViewById(R.id.hourlyChart)
-        milestoneTimeline = findViewById(R.id.milestoneTimeline)
         cycleLabel = findViewById(R.id.cycleLabel)
         recentList = findViewById(R.id.recentList)
         controlStatus = findViewById(R.id.controlStatus)
         btnPause = findViewById(R.id.btnPause)
         btnSnooze = findViewById(R.id.btnSnooze)
+        addPressAnim(btnPause)
+        addPressAnim(btnSnooze)
         btnPause.setOnClickListener {
             if (isAccessibilityEnabled()) {
                 Prefs.setEnabled(this, false)
@@ -446,7 +488,10 @@ class MainActivity : Activity() {
         }
         findViewById<MaterialButton>(R.id.btnHelp).setOnClickListener { showHelp() }
         findViewById<MaterialButton>(R.id.btnPaymentPause).setOnClickListener { showPaymentPauseDialog() }
-        findViewById<MaterialButton>(R.id.btnWeeklyRecap).setOnClickListener { showWeeklyRecap(manual = true) }
+        findViewById<MaterialButton>(R.id.btnWeeklyRecap).apply {
+            addPressAnim(this)
+            setOnClickListener { showWeeklyRecap(manual = true) }
+        }
         findViewById<MaterialButton>(R.id.btnAccessibilityDisclosure).setOnClickListener { showAccessibilityDisclosure() }
         findViewById<MaterialButton>(R.id.btnAddPhrase).setOnClickListener { showAddPhraseDialog() }
         findViewById<MaterialButton>(R.id.btnReportMiss).setOnClickListener { reportMissedAd() }
@@ -492,6 +537,8 @@ class MainActivity : Activity() {
         versionText.text = try {
             "v${packageManager.getPackageInfo(packageName, 0).versionName}"
         } catch (e: Exception) { "v?" }
+        findViewById<TextView>(R.id.whatsNewTitle)?.text = "What's new in v${ReleaseNotes.VERSION}"
+        findViewById<LinearLayout>(R.id.whatsNewList)?.let { addFeatureRows(it) }
 
         findViewById<MaterialButton>(R.id.btnUpdate).setOnClickListener {
             try {
@@ -560,6 +607,7 @@ class MainActivity : Activity() {
             allowCongrats = true
             if (!Prefs.onboarded(this)) showOnboarding()
             else if (isBeta && !Prefs.betaApproved(this)) showCodeGate()
+            else if (updated) showWhatsNew { showPendingCongrats() }
             else showPendingCongrats()
         }, if (showIntro) 4800L else 500L)
         if (shareOnBuild) {
@@ -822,6 +870,113 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    private fun addFeatureRows(container: LinearLayout) {
+        val dp = resources.displayMetrics.density
+        for ((i, f) in ReleaseNotes.features.withIndex()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                setPadding(0, (12 * dp).toInt(), 0, 0)
+            }
+            val badge = TextView(this).apply {
+                text = (i + 1).toString().padStart(2, '0')
+                textSize = 11f
+                setTextColor(getColor(R.color.accent))
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    cornerRadius = 10 * dp
+                    setColor(getColor(R.color.surface_alt))
+                    setStroke(dp.toInt().coerceAtLeast(1), getColor(R.color.divider))
+                }
+            }
+            row.addView(badge, LinearLayout.LayoutParams((30 * dp).toInt(), (30 * dp).toInt()))
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply {
+                text = f.title
+                textSize = 14f
+                setTextColor(getColor(R.color.text_primary))
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+            })
+            col.addView(TextView(this).apply {
+                text = f.detail
+                textSize = 12f
+                setTextColor(getColor(R.color.text_secondary))
+                setLineSpacing(2 * dp, 1f)
+                setPadding(0, (2 * dp).toInt(), 0, 0)
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = (12 * dp).toInt()
+            })
+            container.addView(row)
+        }
+    }
+
+    private fun showWhatsNew(after: (() -> Unit)? = null) {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val dp = resources.displayMetrics.density
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((22 * dp).toInt(), (22 * dp).toInt(), (22 * dp).toInt(), (18 * dp).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 24 * dp
+                setColor(getColor(R.color.surface))
+                setStroke(dp.toInt().coerceAtLeast(1), getColor(R.color.divider))
+            }
+        }
+        card.addView(TextView(this).apply {
+            text = "NEW VERSION"
+            textSize = 11f
+            letterSpacing = 0.08f
+            setTextColor(getColor(R.color.accent))
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+            setPadding((10 * dp).toInt(), (5 * dp).toInt(), (10 * dp).toInt(), (5 * dp).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 100f * dp
+                setColor(getColor(R.color.surface_alt))
+                setStroke(dp.toInt().coerceAtLeast(1), getColor(R.color.divider))
+            }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        card.addView(TextView(this).apply {
+            text = "v${ReleaseNotes.VERSION}"
+            textSize = 28f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+            setPadding(0, (12 * dp).toInt(), 0, 0)
+        })
+        card.addView(TextView(this).apply {
+            text = "A faster, clearer AD SKIPPER \u2014 here\u2019s what\u2019s new."
+            textSize = 14f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, (4 * dp).toInt(), 0, 0)
+        })
+        card.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp.toInt().coerceAtLeast(1)
+        ).apply { topMargin = (16 * dp).toInt() })
+        addFeatureRows(card)
+        card.addView(MaterialButton(this).apply {
+            text = "Continue"
+            textSize = 14f
+            isAllCaps = false
+            cornerRadius = (12 * dp).toInt()
+            setTextColor(getColor(R.color.on_accent))
+            backgroundTintList = ColorStateList.valueOf(getColor(R.color.accent))
+            setOnClickListener { dialog.dismiss() }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (48 * dp).toInt()).apply {
+            topMargin = (20 * dp).toInt()
+        })
+        dialog.setContentView(card)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.setOnDismissListener {
+            Prefs.setWhatsNewSeen(this, BuildConfig.VERSION_NAME)
+            findViewById<View>(R.id.whatsNewBanner)?.visibility = View.GONE
+            after?.invoke()
+        }
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
     // Launch splash: plays the AD SKIPPER logo animation once, then fades into the app
     private fun showSplash() {
         val splash = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -854,13 +1009,14 @@ class MainActivity : Activity() {
         val dp = resources.displayMetrics.density
         for (i in 0 until page.childCount) {
             val child = page.getChildAt(i)
+            child.animate().cancel()
             child.alpha = 0f
-            child.translationY = 12 * dp
+            child.translationY = 8 * dp
             child.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setStartDelay((i * 40).toLong())
-                .setDuration(400)
+                .setStartDelay((i * MOTION_STAGGER).coerceAtMost(144L))
+                .setDuration(MOTION_PAGE)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         }
@@ -1164,7 +1320,9 @@ class MainActivity : Activity() {
             .setView(view)
             .setPositiveButton("Add") { _, _ ->
                 for (pkg in checked) Prefs.addApp(this, pkg)
+                if (checked.any { AdLearner.isLearnable(this, it) }) AdLearner.allowMoreTraining(this)
                 populateApps()
+                renderMoreAds()
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -1212,8 +1370,12 @@ class MainActivity : Activity() {
                 else -> "${m / 1440}d ago"
             }
         }
-        tv.text = parts.joinToString(" \u00b7 ")
-        tv.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
+        if (parts.isEmpty()) {
+            tv.animate().cancel()
+            tv.visibility = View.GONE
+            return
+        }
+        animateText(tv, parts.joinToString(" \u00b7 "))
     }
 
     private fun showPage(navId: Int) {
@@ -1247,18 +1409,7 @@ class MainActivity : Activity() {
         renderAlerts()
         renderPerformance()
         renderAppBreakdown()
-
-        val (week, month, year) = Prefs.milestoneStats(this)
-        findViewById<TextView>(R.id.mHistWeek).text = week.toString()
-        findViewById<TextView>(R.id.mHistMonth).text = month.toString()
-        findViewById<TextView>(R.id.mHistYear).text = year.toString()
-        val last = Prefs.milestoneHistory(this).lastOrNull()
-        val df = SimpleDateFormat("MMM d · h:mm a", Locale.getDefault())
-        findViewById<TextView>(R.id.mHistLast).text = if (last == null) {
-            "No milestones yet — hit 10 skips this week to start your streak."
-        } else {
-            "Last unlocked: ${last.second} ads · ${df.format(Date(last.first))}"
-        }
+        renderMoreAds()
     }
 
     private fun applyTheme(root: View, light: Boolean) {
@@ -1272,8 +1423,9 @@ class MainActivity : Activity() {
         if (root.id == R.id.heroCard) {
             root.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(16).toFloat()
+                cornerRadius = dp(20).toFloat()
                 setColor(getColor(R.color.hero_bg))
+                setStroke(dp(1), getColor(R.color.divider))
             }
         }
         if (root.id == R.id.rootLayout) {
@@ -1346,11 +1498,18 @@ class MainActivity : Activity() {
         if (!::controlStatus.isInitialized) return
         val on = Prefs.enabled(this)
         val snoozed = Prefs.isSnoozed(this)
-        controlStatus.text = when {
+        animateText(controlStatus, when {
             snoozed -> "Snoozed \u00b7 ${Prefs.snoozeMinutesLeft(this)} min left"
             !on -> "Skipping is off"
             else -> "Skipping on"
-        }
+        })
+        findViewById<View>(R.id.controlDot)?.backgroundTintList = ColorStateList.valueOf(
+            getColor(when {
+                snoozed -> R.color.warn
+                !on -> R.color.text_muted
+                else -> R.color.accent
+            })
+        )
         btnPause.text = if (on) "Pause" else "Resume"
         btnSnooze.visibility = if (on) View.VISIBLE else View.GONE
         btnSnooze.text = if (snoozed) "Resume now" else "Snooze 1 h"
@@ -1391,6 +1550,7 @@ class MainActivity : Activity() {
                 textSize = 12f
                 setTextColor(getColor(R.color.text_muted))
             })
+            addPressAnim(row)
             row.setOnClickListener { openApp(pkg) }
             recentList.addView(row)
             if (i < events.size - 1) {
@@ -1483,11 +1643,11 @@ class MainActivity : Activity() {
                     "adb install -r <downloaded-apk-file>",
                 "Bank / UPI apps warn about Accessibility" to
                     "\u2022 Enabled off (Settings) or Pause (Home) fully switches Accessibility off. Many bank/UPI apps then work immediately; Google Pay may still require one phone restart.\n" +
-                    "\u2022 Auto-pause in payment apps is ON by default: opening a bank/UPI app turns Accessibility fully off automatically. Pay, then tap the \u201cAD SKIPPER paused for payments\u201d notification to re-enable it.\n" +
+                    "\u2022 Auto-pause in payment apps is ON by default: opening a bank/UPI app turns Accessibility fully off automatically, and Google Pay is reopened fresh. Pay, then tap the \u201cAD SKIPPER paused for payments\u201d notification to re-enable it.\n" +
                     "\u2022 AD SKIPPER goes idle in bank, UPI and wallet apps \u2014 it never reads or taps anything there. Its status shows \u201cStanding by \u00b7 <App> open\u201d.\n" +
                     "\u2022 With auto-pause off, tap \u201cPause skipping\u201d on the notification first. Resume is always manual because Android does not let an app re-enable Accessibility itself.\n" +
                     "\u2022 Add the AD SKIPPER Quick Settings tile to pause in one tap. Tap it again to reopen Accessibility settings and switch AD SKIPPER back on.\n" +
-                    "\u2022 Google Pay \u201cPayments blocked for safety\u201d or \u201cunverified accessibility apps\u201d? Tap \u201cPause before paying\u201d, restart the phone once while Accessibility stays off, then pay before turning AD SKIPPER back on. That sideload policy cannot be bypassed.\n" +
+                    "\u2022 Google Pay \u201cPayments blocked for safety\u201d or \u201cunverified accessibility apps\u201d? Tap \u201cPause before paying\u201d; if Google Pay was already open, close it from recents and tap \u201cOpen Google Pay\u201d on the paused notification. Still blocked? Restart the phone once while Accessibility stays off, then pay before turning AD SKIPPER back on. That sideload policy cannot be bypassed.\n" +
                     "\u2022 Toggle the idle guard in Settings \u2192 Pause in banking apps.",
                 "Backup & restore" to
                     "Settings \u2192 Your data \u2192 Backup settings & training saves your counts, training, apps and preferences to a local JSON file using Android\u2019s file picker.\n" +
@@ -1524,21 +1684,34 @@ class MainActivity : Activity() {
                 "Why it happens" to
                     "Google Pay (and some bank apps) block payments while a sideloaded accessibility app is installed or enabled. AD SKIPPER is sideloaded, so Google\u2019s check cannot be bypassed safely.",
                 "1. Pause before paying" to
-                    "Tap \u201cPause & pay now\u201d \u2014 Accessibility turns fully off and AD SKIPPER leaves the accessibility list. The Home Pause button and Quick Settings tile do the same.",
-                "2. Open Google Pay / UPI and pay" to
-                    "Still blocked or asked to uninstall unverified apps? Restart the phone once while Accessibility stays off, then pay before turning AD SKIPPER back on. Pausing removes accessibility, but Google\u2019s sideload policy can still block until a restart.",
+                    "Tap \u201cPause & pay now\u201d \u2014 Accessibility turns fully off and AD SKIPPER leaves the accessibility list. Then Google Pay opens fresh; the Home Pause button and Quick Settings tile do the same.",
+                "2. If Google Pay was already open" to
+                    "Close it from recents and reopen it using the \u201cOpen Google Pay\u201d button on the paused notification. Google Pay checks accessibility while launching, so a stale blocked screen can keep failing even after Accessibility is off.",
                 "3. Turn Accessibility back on" to
                     "After paying, tap the \u201cAD SKIPPER paused for payments\u201d notification (or open Settings \u2192 Accessibility) and switch AD SKIPPER back on.",
                 "If it still blocks" to
-                    "If Google Pay still insists on uninstalling sideloaded apps, that is Google\u2019s policy and AD SKIPPER cannot bypass it. Use your bank\u2019s UPI app, or uninstall AD SKIPPER temporarily if you must use Google Pay.",
+                    "Restart the phone once while Accessibility stays off, then pay before turning AD SKIPPER back on. If Google Pay still insists on uninstalling sideloaded apps, that is Google\u2019s policy and AD SKIPPER cannot bypass it. Use your bank\u2019s UPI app, or uninstall AD SKIPPER temporarily if you must use Google Pay.",
                 "Tip" to
-                    "Auto-pause in payment apps is ON by default, so step 1 happens automatically when a bank or UPI app opens. Re-enabling Accessibility is still manual."
+                    "Auto-pause in payment apps is ON by default, so step 1 happens automatically when Google Pay or a bank app opens. Re-enabling Accessibility is still manual."
             ),
             positive = "Pause & pay now",
             onPositive = {
-                startService(
-                    Intent(this, SkipService::class.java).setAction(SkipService.ACTION_PAYMENT_PAUSE)
-                )
+                if (SkipService.isEnabled(this)) {
+                    val ok = runCatching {
+                        startService(
+                            Intent(this, SkipService::class.java)
+                                .setAction(SkipService.ACTION_PAYMENT_PAUSE)
+                                .putExtra(SkipService.EXTRA_OPEN_PAY, true)
+                        )
+                    }.isSuccess
+                    if (!ok) SkipService.payAppIntent(this)?.let { i ->
+                        runCatching { startActivity(i) }
+                    }
+                } else {
+                    SkipService.payAppIntent(this)?.let { i ->
+                        runCatching { startActivity(i) }
+                    }
+                }
             },
             negative = "Cancel"
         )
@@ -1581,7 +1754,6 @@ class MainActivity : Activity() {
         if (::count.isInitialized) animateCount(Prefs.lifetime(this), Prefs.weekCount(this))
         updateCharts()
         updateAgentStatus()
-        renderMilestones()
         renderRecent()
         renderMoreAds()
         renderControl()
@@ -1612,13 +1784,87 @@ class MainActivity : Activity() {
         ig.alpha = if (isBeta) 0.6f else 1f
         wa.alpha = if (isBeta) 0.6f else 1f
 
+        val data = AdLearner.load(this)
+        val rows = findViewById<LinearLayout>(R.id.moreAppRows)
+        rows.removeAllViews()
+        val extras = Prefs.apps(this)
+            .filter { it != Prefs.DEFAULT_PKG && it != InstaAds.PKG && it !in WaAds.PKGS }
+            .filter { !Config.isSensitive(it) && !Config.isSensitiveLabel(appLabel(it)) }
+            .sortedBy { appLabel(it).lowercase() }
+        for (pkg in extras) {
+            val app = data.apps?.get(pkg)
+            val mode = if (isBeta) "learn" else AdLearner.modeFor(data, pkg)
+            val reviews = app?.n ?: 0
+            val rule = AdLearner.ruleFor(app)
+            val match = AdLearner.confidenceFor(app)
+            val progress = when {
+                rule != null -> rule.pct
+                reviews < Config.TRAIN_MIN -> reviews * 100 / Config.TRAIN_MIN
+                else -> match
+            }
+            val detail = when {
+                rule != null -> "Rule ready \u00b7 ${rule.pct}% match \u00b7 $reviews reviews"
+                reviews < Config.TRAIN_MIN -> "$reviews/${Config.TRAIN_MIN} reviews to a rule \u00b7 $match% match"
+                else -> "Still learning \u00b7 $match% match (${AdLearner.RULE_PCT}% needed) \u00b7 $reviews reviews"
+            }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            row.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = if (isBeta) "${appLabel(pkg)} \u00b7 Train only" else "${appLabel(pkg)} \u00b7 ${modeLabel(mode)}"
+                textSize = 14f
+                isAllCaps = false
+                setTextColor(getColor(R.color.text_primary))
+                cornerRadius = dp(12)
+                strokeWidth = dp(1)
+                strokeColor = ColorStateList.valueOf(getColor(R.color.divider))
+                isEnabled = !isBeta
+                alpha = if (isBeta) 0.6f else 1f
+                setOnClickListener {
+                    if (isBeta) return@setOnClickListener
+                    val cur = AdLearner.modeFor(AdLearner.load(this@MainActivity), pkg)
+                    AdLearner.setMode(this@MainActivity, pkg, nextMode(cur))
+                    renderMoreAds()
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+            val meter = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            meter.addView(CircularProgressIndicator(this).apply {
+                max = 100
+                setProgressCompat(progress.coerceIn(0, 100), false)
+                indicatorSize = dp(40)
+                trackThickness = dp(4)
+                setIndicatorColor(getColor(if (rule != null) R.color.good else R.color.accent))
+                setTrackColor(getColor(R.color.divider))
+            }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            meter.addView(TextView(this).apply {
+                text = if (isBeta) "Train only \u00b7 $detail" else detail
+                textSize = 12f
+                setTextColor(getColor(if (rule != null) R.color.text_primary else R.color.text_muted))
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(10)
+            })
+            row.addView(meter, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(6)
+            })
+            rows.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+            })
+        }
+
         val igSeen = Prefs.igSeen(this)
         val waSeen = Prefs.waSeen(this)
-        findViewById<TextView>(R.id.moreStats).text = if (igSeen + waSeen == 0) {
+        val extraSeen = extras.sumOf { data.apps?.get(it)?.n ?: 0 }
+        findViewById<TextView>(R.id.moreStats).text = if (igSeen + waSeen + extraSeen == 0) {
             "No ad labels seen yet"
-        } else {
+        } else if (igSeen + waSeen == 0) {
+            "$extraSeen ad labels seen in your apps"
+        } else if (extraSeen == 0) {
             "Instagram: $igSeen seen, ${Prefs.igWould(this)} would · " +
                 "WhatsApp: $waSeen seen, ${Prefs.waWould(this)} would"
+        } else {
+            "Instagram: $igSeen seen, ${Prefs.igWould(this)} would \u00b7 " +
+                "WhatsApp: $waSeen seen, ${Prefs.waWould(this)} would \u00b7 Your apps: $extraSeen labels"
         }
         val patterns = Prefs.learnedCount(this)
         findViewById<TextView>(R.id.learnLine).text =
@@ -1693,71 +1939,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // Weekly milestone timeline under the graph
-    private fun renderMilestones() {
-        if (!::milestoneTimeline.isInitialized) return
-        val week = Prefs.weekCount(this)
-        val weekStart = Prefs.weekStart(this)
-        val unlockedAt = Prefs.milestoneHistory(this)
-            .filter { it.first >= weekStart }
-            .associate { it.second to it.first }
-        val df = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
-
-        milestoneTimeline.removeAllViews()
-        val next = Milestones.STEPS.firstOrNull { week < it }
-        for ((i, m) in Milestones.STEPS.withIndex()) {
-            val done = week >= m
-            val isNext = m == next
-            val pill = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(16), dp(10), dp(16), dp(10))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { gravity = Gravity.CENTER_VERTICAL }
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(14).toFloat()
-                    if (done) {
-                        setColor(getColor(R.color.text_primary))
-                    } else {
-                        setColor(getColor(R.color.surface))
-                        setStroke(dp(1), getColor(if (isNext) R.color.accent else R.color.divider))
-                    }
-                }
-            }
-            pill.addView(TextView(this).apply {
-                text = if (done) "\u2713 $m" else "$m ads"
-                textSize = 15f
-                setTextColor(getColor(if (done) R.color.bg else R.color.text_primary))
-                setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
-            })
-            pill.addView(TextView(this).apply {
-                text = if (done) {
-                    unlockedAt[m]?.let { df.format(Date(it)) } ?: "done"
-                } else {
-                    "${m - week} to go"
-                }
-                textSize = 10f
-                setPadding(0, dpSmall(2), 0, 0)
-                setTextColor(getColor(if (done) R.color.bg else R.color.text_muted))
-            })
-            milestoneTimeline.addView(pill)
-            // Connector: filled once both ends of this segment are reached
-            if (i < Milestones.STEPS.size - 1) {
-                val nextStep = Milestones.STEPS[i + 1]
-                milestoneTimeline.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(20), dp(2)).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        marginStart = dp(4)
-                        marginEnd = dp(4)
-                    }
-                    setBackgroundColor(getColor(if (week >= nextStep) R.color.text_primary else R.color.divider))
-                })
-            }
-        }
-    }
-
     private fun dpSmall(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     // Congratulation overlay after finishing a milestone (shown when the app opens)
@@ -1786,8 +1967,8 @@ class MainActivity : Activity() {
         val logo = v.findViewById<View>(R.id.congratsLogo)
         logo.scaleX = 0.4f
         logo.scaleY = 0.4f
-        logo.animate().scaleX(1f).scaleY(1f).setDuration(420)
-            .setInterpolator(android.view.animation.OvershootInterpolator()).start()
+        logo.animate().scaleX(1f).scaleY(1f).setDuration(320)
+            .setInterpolator(DecelerateInterpolator()).start()
 
         val card = v.findViewById<View>(R.id.congratsCard)
         card.alpha = 0f
