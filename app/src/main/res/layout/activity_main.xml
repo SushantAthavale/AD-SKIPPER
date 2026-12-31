@@ -62,7 +62,7 @@
                             android:text="AD SKIPPER"
                             android:textColor="@color/text_primary"
                             android:textSize="20sp"
-                            android:fontFamily="sans-serif-medium"
+                            android:fontFamily="@font/bruno_ace_sc"
                             android:letterSpacing="0.02" />
                     </LinearLayout>
 
@@ -1713,7 +1713,9 @@
                             android:layout_marginTop="16dp"
                             android:layout_gravity="center"
                             android:text="Built by Sushant Athavale"
-                            android:textAppearance="@style/Cinematic" />
+                            android:textAppearance="@style/Cinematic"
+                            android:fontFamily="@font/grape_nuts"
+                            android:textSize="16sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>

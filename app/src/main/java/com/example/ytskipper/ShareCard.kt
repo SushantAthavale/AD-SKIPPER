@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -102,6 +103,7 @@ object ShareCard {
 
     private fun render(activity: Activity): Bitmap {
         applyPalette(activity)
+        val brand = ResourcesCompat.getFont(activity, R.font.bruno_ace_sc) ?: medium
         val week = Prefs.weekCount(activity)
         val lifetime = Prefs.lifetime(activity)
         val accuracy = if (Prefs.eventCount(activity) > 0) "${Math.round(Prefs.getSuccessRate(activity) * 100)}%" else "\u2014"
@@ -129,7 +131,7 @@ object ShareCard {
         icon.draw(c)
         c.restore()
 
-        draw(c, "AD SKIPPER", 196f, 168f, 32f, ink, medium, Paint.Align.LEFT)
+        draw(c, "AD SKIPPER", 196f, 168f, 32f, ink, brand, Paint.Align.LEFT)
         draw(c, "Skip ads. Stay private.", 196f, 210f, 28f, muted, sans, Paint.Align.LEFT)
 
         val grad = LinearGradient(
