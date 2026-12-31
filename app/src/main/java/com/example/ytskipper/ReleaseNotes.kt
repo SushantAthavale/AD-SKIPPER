@@ -19,8 +19,12 @@ object ReleaseNotes {
             "Tap Wrong tap on the status notification within two minutes to mark a skip wrong and retrain instantly."
         ),
         Feature(
-            "Refined interface",
-            "A cleaner Train screen and calmer hero surfaces across light and dark themes."
+            "True-black Blackout",
+            "AMOLED-ready pure-black surfaces with a quieter premium bottom navbar across the app."
+        ),
+        Feature(
+            "New-version alert",
+            "After an update, a one-time local notification opens Updates with what changed."
         )
     )
 }

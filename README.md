@@ -28,7 +28,7 @@ All builds are signed APKs you can install directly (enable "Install unknown app
 
 | Version | Date | Download | Notes |
 |:--|:--|:--|:--|
-| **v2.5.0** | 2026-12-31 | [AD-SKIPPER-2.5.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.5.0/AD-SKIPPER-2.5.0-stable.apk) | Dynamic More ads modes, training confidence rings, Wrong tap undo action, in-app What's new |
+| **v2.5.0** | 2026-12-31 | [AD-SKIPPER-2.5.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.5.0/AD-SKIPPER-2.5.0-stable.apk) | Dynamic More ads modes, training confidence rings, Wrong tap undo action, AMOLED Blackout, update alert |
 | **v2.4.0** | 2026-12-28 | [AD-SKIPPER-2.4.0-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.4.0/AD-SKIPPER-2.4.0-stable.apk) | Home widget and Quick Settings tile, X-close detection, per-app security alerts, animated backup/restore, Google Pay auto-pause |
 | **v2.3.2** | 2026-12-21 | [AD-SKIPPER-2.3.2-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.3.2/AD-SKIPPER-2.3.2-stable.apk) | Pause-before-paying notification on bank/UPI open, plus opt-in Auto-pause in payment apps |
 | **v2.3.1** | 2026-12-21 | [AD-SKIPPER-2.3.1-stable.apk](https://github.com/SushantAthavale/AD-SKIPPER/releases/download/v2.3.1/AD-SKIPPER-2.3.1-stable.apk) | "Payments blocked for safety" fix: Pause before paying button disables accessibility, then resumes |

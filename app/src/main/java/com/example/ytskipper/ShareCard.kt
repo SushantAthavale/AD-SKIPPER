@@ -64,10 +64,10 @@ object ShareCard {
             heroTo = 0xFF75736D.toInt()
             placeholder = 0xFFECEBE8.toInt()
         } else {
-            bgTop = 0xFF232327.toInt()
-            bgMid = 0xFF111113.toInt()
-            bgBot = 0xFF070708.toInt()
-            cardFill = 0xFF151517.toInt()
+            bgTop = 0xFF121214.toInt()
+            bgMid = 0xFF050506.toInt()
+            bgBot = 0xFF000000.toInt()
+            cardFill = 0xFF0A0A0B.toInt()
             stroke = 0x1FFFFFFF
             ink = 0xFFF2F2F4.toInt()
             muted = 0xFF8A8A92.toInt()
@@ -79,7 +79,7 @@ object ShareCard {
             glowTint = 0x16FFFFFF
             heroFrom = 0xFFFFFFFF.toInt()
             heroTo = 0xFFA7A7B0.toInt()
-            placeholder = 0xFF2A2A2E.toInt()
+            placeholder = 0xFF1C1C1E.toInt()
         }
     }
 

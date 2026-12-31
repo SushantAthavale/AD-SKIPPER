@@ -69,6 +69,7 @@ class MainActivity : Activity() {
     companion object {
         private var lastPage: Int? = null
         const val EXTRA_SHARE_CARD = "share_card"
+        const val EXTRA_OPEN_UPDATES = "open_updates"
     }
 
     private val isBeta = BuildConfig.FLAVOR == "beta"
@@ -97,6 +98,7 @@ class MainActivity : Activity() {
     private var authAt = 0L
     private var authInProgress = false
     private var shareOnBuild = false
+    private var openUpdatesOnBuild = false
     private var syncingEnabledSwitch = false
     private val AUTH_WINDOW_MS = 60_000L
     private val MOTION_PRESS = 100L
@@ -127,7 +129,22 @@ class MainActivity : Activity() {
         }
         WeeklySummary.schedule(this)
         shareOnBuild = intent?.getBooleanExtra(EXTRA_SHARE_CARD, false) == true
+        openUpdatesOnBuild = intent?.getBooleanExtra(EXTRA_OPEN_UPDATES, false) == true
         ensureAuth()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_UPDATES, false)) {
+            intent.removeExtra(EXTRA_OPEN_UPDATES)
+            if (built) {
+                findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.navUpdates
+                showPage(R.id.navUpdates)
+            } else {
+                openUpdatesOnBuild = true
+            }
+        }
     }
 
     override fun onResume() {
@@ -357,6 +374,12 @@ class MainActivity : Activity() {
             Prefs.setSplashDay(this, today)
             showSplash()
         }
+        if (updated &&
+            Prefs.whatsNewNotified(this) != BuildConfig.VERSION_NAME &&
+            WhatsNewNotifier.notify(this)
+        ) {
+            Prefs.setWhatsNewNotified(this, BuildConfig.VERSION_NAME)
+        }
 
 
         count = findViewById(R.id.count)
@@ -574,7 +597,8 @@ class MainActivity : Activity() {
         }
         if (isBeta) findViewById<BottomNavigationView>(R.id.bottomNav).visibility = View.GONE
         if (!isBeta) findViewById<View>(R.id.betaCard).visibility = View.GONE
-        val startPage = lastPage ?: R.id.navHome
+        val startPage = if (openUpdatesOnBuild) R.id.navUpdates else lastPage ?: R.id.navHome
+        openUpdatesOnBuild = false
         findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = startPage
         showPage(startPage)
 

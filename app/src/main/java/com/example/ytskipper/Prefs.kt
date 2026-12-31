@@ -147,6 +147,8 @@ object Prefs {
     fun setSplashDay(c: Context, v: String) = sp(c).edit().putString("splash_day", v).apply()
     fun whatsNewSeen(c: Context) = sp(c).getString("whats_new_seen", "") ?: ""
     fun setWhatsNewSeen(c: Context, v: String) = sp(c).edit().putString("whats_new_seen", v).apply()
+    fun whatsNewNotified(c: Context) = sp(c).getString("whats_new_notified", "") ?: ""
+    fun setWhatsNewNotified(c: Context, v: String) = sp(c).edit().putString("whats_new_notified", v).apply()
     fun userId(c: Context) = sp(c).getString("user_id", "") ?: ""
     fun setUserId(c: Context, v: String) = sp(c).edit().putString("user_id", v.trim()).apply()
     fun notifAsked(c: Context) = sp(c).getBoolean("notif_asked", false)

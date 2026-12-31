@@ -37,4 +37,6 @@
     <!-- Red (skip signal): charts, focus, the one key figure -->
     <color name="red">#1D1C1D</color>
     <color name="splash_bg">#1D1C1D</color>
+    <color name="nav_indicator">#ECEBE8</color>
+    <color name="nav_bar_line">#E7E6E3</color>
 </resources>

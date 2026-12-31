@@ -1724,16 +1724,20 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/divider" />
+        android:background="@color/nav_bar_line" />
 
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/bg"
+        android:elevation="0dp"
         app:menu="@menu/bottom_nav"
         app:labelVisibilityMode="labeled"
+        app:itemIconSize="23dp"
         app:itemIconTint="@color/nav_item"
         app:itemTextColor="@color/nav_item"
+        app:itemTextAppearanceActive="@style/NavLabelActive"
+        app:itemTextAppearanceInactive="@style/NavLabel"
         app:itemActiveIndicatorStyle="@style/NavIndicator" />
 </LinearLayout>

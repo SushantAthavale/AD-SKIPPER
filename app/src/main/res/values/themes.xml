@@ -24,9 +24,17 @@
         <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
     </style>
-    <!-- Bottom nav: dark gray pill behind the selected (red) item -->
+    <!-- Bottom nav: quiet AMOLED dock with a soft signal-tinted pill -->
     <style name="NavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
-        <item name="android:color">@color/surface_alt</item>
+        <item name="android:color">@color/nav_indicator</item>
+    </style>
+    <style name="NavLabel" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textSize">11sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+    <style name="NavLabelActive" parent="NavLabel">
+        <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <!-- Quiet credit line -->
